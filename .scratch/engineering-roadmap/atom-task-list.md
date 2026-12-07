@@ -234,8 +234,8 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Support token-based access
 
 ### Task 4.6: Bookmarks
-- [ ] Implement bookmark data model
-- [ ] Create bookmark repository
+- [x] Implement bookmark data model (`BookmarkEntry`)
+- [x] Create bookmark repository (`InMemoryBookmarkRepository` + `PersistedBookmarkRepository`, add/remove/isBookmarked/clear) + tests
 - [ ] Add bookmark management UI
 
 ### Task 4.7: History
