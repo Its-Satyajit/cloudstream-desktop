@@ -32,11 +32,14 @@ Desktop state is stored under the OS app-data directory (`DesktopPaths`):
 - `plugins/` (local plugin JARs)
 - `logs/app.log`
 
-## Plugin loading (local)
+## Extensions / plugins / repositories (local)
 
-- Place plugin JARs in the plugins dir shown in Extensions screen.
-- JAR must contain `manifest.json` with `pluginClassName` (see `BasePlugin.Manifest`).
-- Loader uses an isolated URLClassLoader and reports structured load failures.
+- Extensions screen shows the local plugins directory (`DesktopPaths.pluginsDir()`).
+- Place plugin JARs in that directory; each JAR must contain `manifest.json` with `pluginClassName` (see `BasePlugin.Manifest`).
+- “Scan & load” loads discovered JARs via isolated URLClassLoader and reports structured failures; “Unload” calls `beforeUnload()` and closes classloaders.
+- Repositories are stored locally in `repositories.json`; UI supports add/remove/enable-disable/clear.
+- “Import index file” imports a local cs-repos index JSON (`RepositoryIndexEntry` list, e.g. `upstreams/cs-repos-v4.9.1/repos-db.json`) into the local store (offline; no remote download).
+- Logs screen reads local `logs/app.log` (append/clear via `AppLogStore`).
 
 ## Engineering pipeline
 
