@@ -25,6 +25,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.cloudstream.bookmarks.BookmarkEntry
+import com.example.cloudstream.bookmarks.BookmarkRepository
+import com.example.cloudstream.bookmarks.InMemoryBookmarkRepository
 import com.example.cloudstream.content.ContentProvider
 import com.example.cloudstream.content.DemoContentProvider
 import com.example.cloudstream.content.MediaDetail
@@ -38,7 +41,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeScreen(
     provider: ContentProvider = DemoContentProvider(),
-    playbackLauncher: PlaybackLauncher = DefaultPlaybackLauncher()
+    playbackLauncher: PlaybackLauncher = DefaultPlaybackLauncher(),
+    bookmarks: BookmarkRepository = InMemoryBookmarkRepository()
 ) {
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
@@ -122,6 +126,21 @@ fun HomeScreen(
                 detail.year?.let { Text("Year: $it") }
                 detail.plot?.let { Text(it) }
                 Text("Episodes: ${detail.episodes.size}")
+                Button(onClick = {
+                    scope.launch {
+                        bookmarks.addBookmark(
+                            BookmarkEntry(
+                                id = detail.id,
+                                name = detail.name,
+                                url = detail.url,
+                                apiName = detail.apiName,
+                                posterUrl = detail.posterUrl,
+                                type = detail.type
+                            )
+                        )
+                        status = "Bookmarked ${detail.name}"
+                    }
+                }) { Text("Bookmark") }
                 detail.episodes.forEach { ep ->
                     val label = listOfNotNull(ep.season?.let { s -> "S$s" }, ep.episode?.let { e -> "E$e" }, ep.name)
                         .joinToString(" ")

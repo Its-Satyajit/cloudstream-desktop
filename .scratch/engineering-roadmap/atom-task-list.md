@@ -236,7 +236,7 @@ Following the specification in DOC.md sections 13-20.
 ### Task 4.6: Bookmarks
 - [x] Implement bookmark data model (`BookmarkEntry`)
 - [x] Create bookmark repository (`InMemoryBookmarkRepository` + `PersistedBookmarkRepository`, add/remove/isBookmarked/clear) + tests
-- [ ] Add bookmark management UI
+- [x] Add bookmark management UI (Bookmarks screen + Home detail bookmark action)
 
 ### Task 4.7: History
 - [x] Implement watch history tracking (PlaybackPosition/ResumeWatchingResult/WatchHistoryEntry)
@@ -294,12 +294,12 @@ Following the specification in DOC.md sections 13-20.
 
 ### Task 5.7: History and bookmarks
 - [x] Create history list view (Continue Watching screen)
-- [ ] Create bookmarks list view
+- [x] Create bookmarks list view (Bookmarks screen, remove/clear)
 - [x] Add clearing functionality (clear all + per-item delete)
 
 ### Task 5.8: Settings
-- [ ] Implement settings screen
-- [ ] Group related settings
+- [x] Implement settings screen (wired to `JsonSettingsStore`)
+- [x] Group related settings (playback section)
 - [ ] Add live preview where applicable
 
 ### Task 5.9: Responsive desktop layouts
