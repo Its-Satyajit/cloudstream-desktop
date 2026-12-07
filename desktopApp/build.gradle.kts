@@ -20,6 +20,7 @@ dependencies {
     implementation(project(":library"))
     implementation(project(":shared"))
     implementation(project(":platform"))
+    implementation(project(":plugin-worker")) // M3.3a: protocol types for worker host
     implementation(kotlin("stdlib"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")

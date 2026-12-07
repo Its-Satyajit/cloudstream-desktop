@@ -19,5 +19,14 @@ Run gated real-artifact adapter validation in controlled env (Dailymotion/Intern
 - Reproduced M3.1 gated adapter test with real dex2jvm + real official Dailymotion/InternetArchive `.cs3` artifacts: **PASS** (`docs/M3_2_REPRODUCIBILITY_REPORT.md`).
 - Compatibility matrix updated with evidence-based classes A-F and sample disclosure (2/5 inspected fully executed; 100% of that small non-representative sample).
 - Preflight false positive found/fixed (`dalvik.annotation.*` metadata). Regression covered by existing tests still green.
-- Security design investigation documented (`docs/PLUGIN_WORKER_SECURITY_DESIGN.md`); no worker implemented.
-- Still blocked: OS sandboxed worker, broader corpus execution, WebView/Android-resource/multidex cases, production opt-in UX/policy, no remote auto-install.
+- Security design investigation documented (`docs/PLUGIN_WORKER_SECURITY_DESIGN.md`).
+
+## M3.3 status (experimental, process separation groundwork)
+
+- M3.3a (branch `experiment/plugin-worker-m33`): host/worker JVM process lifecycle skeleton implemented.
+  - `:plugin-worker`: versioned length-prefixed JSON framing + protocol DTOs + `WorkerMain`/`WorkerApp` entry point/dispatcher.
+  - `desktopApp`: host-owned `WorkerProcessManager` (explicit java command, `ProcessBuilder` argv, stdin/stdout IPC, concurrent stderr drain, handshake, state machine, timeouts, termination escalation, cleanup).
+- Proven by real-process tests: separate JVM launch, HELLO/HELLO_OK handshake, protocol version validation, structured NOT_IMPLEMENTED/ERROR responses, crash/timeout detection, graceful shutdown timeout escalation, no leaked process after close.
+- **Classification:** process separation is implemented; **security isolation/sandboxing is not implemented**.
+- Not implemented: real extension loading/provider execution over IPC, DEX conversion in worker, OS sandbox (bubblewrap/landlock/seccomp/AppContainer), remote install/auto-execution, WebView, Android-compat shims.
+- Still blocked before untrusted/community execution: OS sandboxed worker, host-mediated capability policy, signed/verified artifact flow, broader corpus execution, WebView/Android-resource/multidex cases, production opt-in UX/policy, no remote auto-install.

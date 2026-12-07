@@ -70,4 +70,29 @@ Practical first step: separate JVM process with strict timeouts, minimal env, no
 
 ## M3.2 decision
 
-No worker process implemented in M3.2. This document captures required design for any future production/community execution path.
+M3.3a implements a **process-lifecycle skeleton** (separate JVM worker launch/handshake/timeout/shutdown/crash detection) for controlled development/testing only. This is **process separation, not security isolation**. No OS sandbox, no filesystem/network restriction, and no untrusted extension execution is provided by M3.3a. See `docs/M3_3_PLUGIN_WORKER_IMPLEMENTATION.md` and `docs/PLUGIN_WORKER_IPC_PROTOCOL.md`.
+
+## M3.3a status (implemented skeleton)
+
+Implemented (process separation groundwork only):
+
+- Separate JVM worker process launched by host (`ProcessBuilder`, explicit java command, argv args).
+- Versioned length-prefixed JSON IPC over stdin/stdout; stderr reserved for diagnostics.
+- HELLO/HELLO_OK handshake and protocol version validation.
+- Structured `ERROR` responses for unsupported/malformed requests.
+- Host-side timeouts, crash/exit detection, bounded stderr capture, and bounded termination escalation.
+- Real-process integration tests.
+
+Still missing (required before any untrusted/community execution claim):
+
+- OS sandbox enforcement (Linux bubblewrap/landlock/seccomp, Windows AppContainer/Job restrictions, macOS equivalent where feasible).
+- Filesystem/network/environment isolation policy and enforcement.
+- Host-mediated capability model for network/storage.
+- Minimal worker runtime (no unnecessary secrets/env/home access).
+- Signed/verified artifact flow and policy enforcement.
+- Real extension/provider execution boundary with strict serializable DTO mapping and cancellation.
+
+Classification:
+
+- **Process separation**: implemented in M3.3a skeleton.
+- **Security isolation/sandboxing**: not implemented.
