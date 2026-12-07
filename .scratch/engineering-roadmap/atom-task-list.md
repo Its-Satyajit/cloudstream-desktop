@@ -244,9 +244,9 @@ Following the specification in DOC.md sections 13-20.
 ## Phase 5 — Desktop user interface 🔄 PENDING
 
 ### Task 5.1: Main navigation
-- [ ] Design navigation structure
-- [ ] Implement main window layout
-- [ ] Add navigation drawer/sidebar
+- [x] Design navigation structure (Home / Continue Watching / Settings)
+- [x] Implement main window layout (NavigationRail + content pane)
+- [x] Add navigation drawer/sidebar (NavigationRail)
 
 ### Task 5.2: Home screen
 - [ ] Implement home content display
@@ -274,9 +274,9 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Handle download cancellation
 
 ### Task 5.7: History and bookmarks
-- [ ] Create history list view
+- [x] Create history list view (Continue Watching screen)
 - [ ] Create bookmarks list view
-- [ ] Add clearing functionality
+- [x] Add clearing functionality (clear all + per-item delete)
 
 ### Task 5.8: Settings
 - [ ] Implement settings screen
@@ -459,7 +459,7 @@ Following the specification in DOC.md sections 13-20.
 | Phase 2 | 🔄 In Progress | Filesystem + watch-history storage done; playback/notifications/lifecycle contracts still partial |
 | Phase 3 | ⏸ Pending | Need real plugin API module content / ABI checks |
 | Phase 4 | 🔄 In Progress | Continue Watching done; discovery/search/details/bookmarks still pending |
-| Phase 5 | ⏸ Pending | Need desktop navigation shell beyond single screen |
+| Phase 5 | 🔄 In Progress | Navigation shell exists; screens still mostly placeholders |
 | Phase 6 | 🔄 In Progress | VLC/libmpv adapter scaffolds exist; no verified end-to-end playback integration |
 | Phase 7 | ⏸ Pending | Needs working core app flows |
 | Phase 8 | ⏸ Pending | Needs stable releases |
@@ -467,10 +467,10 @@ Following the specification in DOC.md sections 13-20.
 ## Immediate Next Steps (Atomic Tasks)
 
 1. **Phase 3.1** - Add real library/plugin-API source module content (upstream-compatible API surface) instead of placeholder-only library.
-2. **Phase 5.1/5.7** - Add minimal desktop navigation shell (Home/Continue Watching/Settings placeholders) so new features have a place to land.
-3. **Phase 4.1-4.3** - Define minimal content-discovery/search/detail contracts in shared (no Android deps) for UI wiring.
+2. **Phase 4.1-4.3** - Define minimal content-discovery/search/detail contracts in shared (no Android deps) for UI wiring.
+3. **Phase 5.2/5.3** - Flesh out Home/Search placeholders into real screens backed by shared contracts.
 4. **Phase 6.4** - Wire playback adapter selection + source-selection contract (no native packaging claims without verification).
-5. **Phase 6.2/6.3** - Create a minimal playback proof-of-concept path behind the factory (only when native libmpv/vlc libs are available).
+5. **Phase 2.4** - Add settings migration/change listeners only when real settings keys exist.
 4. **Phase 5.1/5.7** - Add minimal desktop navigation shell (Home/Continue Watching/Settings placeholders) so new features have a place to land.
 5. **Phase 6.4** - Wire playback adapter selection + source-selection contract (no native packaging claims without verification).
 6. **Phase 6.2/6.3** - Create a minimal playback proof-of-concept path behind the factory (only when native libmpv/vlc libs are available).
