@@ -143,10 +143,12 @@ class WorkerFdAuditTest {
         try {
             val mgr = startLandlocked()
             val dirOpenat = probe(mgr, "fd_openat_read", "$dirFd:secret.txt")
+            val dirOpenatRaw = probe(mgr, "fd_openat_raw", "$dirFd:secret.txt")
             val sockExists = probe(mgr, "fd_exists", sockA.toString())
             val sockState = probe(mgr, "fd_socket_send", sockA.toString())
-            println("M3.3j FD_AUDIT dirFd=$dirFd openat=$dirOpenat sockA=$sockA exists=$sockExists state=$sockState")
+            println("M3.3j FD_AUDIT dirFd=$dirFd openat=$dirOpenat openatRaw=$dirOpenatRaw sockA=$sockA exists=$sockExists state=$sockState")
             assertFalse(dirOpenat.contains("DIR_SECRET"), "openat/read via inherited dir fd must not leak: $dirOpenat")
+            assertFalse(dirOpenatRaw.contains("FD_OPENAT_RAW_OK"), "raw openat via inherited dir fd must not succeed: $dirOpenatRaw")
             assertFalse(sockExists == "FD:true", "inherited unix socket fd should not survive: $sockExists")
             assertFalse(sockState.contains("exists=true"), "inherited unix socket fd must not be usable: $sockState")
         } finally {

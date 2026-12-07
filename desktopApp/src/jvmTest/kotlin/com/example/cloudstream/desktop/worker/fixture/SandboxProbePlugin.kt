@@ -81,10 +81,28 @@ class SandboxProbeProvider : MainAPI() {
             }.getOrElse { "FD_READ_DENIED:${it.javaClass.simpleName}:${it.message}" }
             "fd_openat_read" -> runCatching {
                 val (fdStr, child) = arg.split(":", limit = 2)
-                // attempt to read child via inherited dir fd path
                 val txt = File("/proc/self/fd/${fdStr.toInt()}/$child").readText()
                 "FD_OPENAT_OK:$txt"
             }.getOrElse { "FD_OPENAT_DENIED:${it.javaClass.simpleName}:${it.message}" }
+            "fd_openat_raw" -> runCatching {
+                val (fdStr, child) = arg.split(":", limit = 2)
+                val dirfd = fdStr.toInt()
+                val linker = java.lang.foreign.Linker.nativeLinker()
+                val openat = linker.downcallHandle(linker.defaultLookup().find("openat").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.ADDRESS, java.lang.foreign.ValueLayout.JAVA_INT))
+                val readFn = linker.downcallHandle(linker.defaultLookup().find("read").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_LONG, java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.ADDRESS, java.lang.foreign.ValueLayout.JAVA_LONG))
+                val closeFn = linker.downcallHandle(linker.defaultLookup().find("close").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT))
+                java.lang.foreign.Arena.ofConfined().use { arena ->
+                    val bytes = (child + "\u0000").toByteArray(Charsets.UTF_8)
+                    val name = arena.allocate(bytes.size.toLong())
+                    java.lang.foreign.MemorySegment.copy(bytes, 0, name, java.lang.foreign.ValueLayout.JAVA_BYTE, 0, bytes.size)
+                    val fd = openat.invokeWithArguments(dirfd, name, 0) as Int
+                    if (fd < 0) return@use "FD_OPENAT_RAW_DENIED:fd=$fd"
+                    val buf = arena.allocate(64L)
+                    val n = readFn.invokeWithArguments(fd, buf, 64L) as Long
+                    closeFn.invokeWithArguments(fd)
+                    "FD_OPENAT_RAW_OK:n=$n"
+                }
+            }.getOrElse { "FD_OPENAT_RAW_ERR:${it.javaClass.simpleName}:${it.message}" }
             "fd_socket_send" -> runCatching {
                 val n = arg.toInt()
                 // Best-effort: check if fd exists and try to write to /proc/self/fd/N (works for sockets as files sometimes)
