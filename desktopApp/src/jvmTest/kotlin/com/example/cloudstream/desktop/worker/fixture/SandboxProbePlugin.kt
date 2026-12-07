@@ -105,23 +105,39 @@ class SandboxProbeProvider : MainAPI() {
                 "CPU_OK:$x"
             }.getOrElse { "CPU_FAIL:${it.javaClass.simpleName}:${it.message}" }
             "spawn_threads_hold" -> runCatching {
-                val n = arg.toInt()
+                val parts = arg.split(":")
+                val n = parts[0].toInt()
+                val holdMs = parts.getOrNull(1)?.toLongOrNull() ?: 3000L
                 val latch = java.util.concurrent.CountDownLatch(1)
                 val started = java.util.concurrent.atomic.AtomicInteger(0)
-                val threads = (1..n).map {
-                    Thread({
-                        started.incrementAndGet()
-                        runCatching { latch.await(10, java.util.concurrent.TimeUnit.SECONDS) }
-                    }, "probe-t-$it")
+                val failed = java.util.concurrent.atomic.AtomicInteger(0)
+                val firstError = java.util.concurrent.atomic.AtomicReference<String>("none")
+                val threads = mutableListOf<Thread>()
+                for (i in 1..n) {
+                    try {
+                        val th = Thread({
+                            started.incrementAndGet()
+                            runCatching { latch.await(holdMs + 2000, java.util.concurrent.TimeUnit.MILLISECONDS) }
+                        }, "probe-t-$i")
+                        th.isDaemon = true
+                        th.start()
+                        threads += th
+                        if (i % 10 == 0) Thread.sleep(50) // slow ramp so host can observe cgroup counters
+                    } catch (t: Throwable) {
+                        failed.incrementAndGet()
+                        firstError.compareAndSet("none", "${t.javaClass.simpleName}:${t.message}")
+                        // keep trying a few times to ensure limit is actually hit
+                        Thread.sleep(50)
+                        if (failed.get() > 20) break
+                    }
                 }
-                threads.forEach { it.isDaemon = true; it.start() }
-                // wait for threads to start
                 var waited = 0
-                while (started.get() < n && waited < 5000) { Thread.sleep(50); waited += 50 }
+                while (started.get() < threads.size && waited < 3000) { Thread.sleep(50); waited += 50 }
                 val got = started.get()
+                Thread.sleep(holdMs.coerceAtMost(5000))
                 latch.countDown()
-                threads.forEach { it.join(1000) }
-                "THREADS:$got"
+                threads.forEach { runCatching { it.join(1000) } }
+                "THREADS:$got:FAILED:${failed.get()}:TOTAL:${threads.size}:ERR:${firstError.get()}"
             }.getOrElse { "THREADS_FAIL:${it.javaClass.simpleName}:${it.message}" }
             else -> "UNKNOWN:$action"
         }
