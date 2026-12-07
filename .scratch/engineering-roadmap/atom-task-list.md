@@ -280,8 +280,9 @@ Following the specification in DOC.md sections 13-20.
 ### Task 5.4: Content details
 - [x] Display metadata (title/year/plot) in detail pane
 - [x] Show episode list
+- [x] Add action buttons (bookmark + open/play source)
+- [x] Use playback settings (preferred quality / autoplay-next) in source selection
 - [ ] Render posters/images
-- [ ] Add action buttons (play/bookmark)
 
 ### Task 5.5: Extension management
 - [x] List discovered/loaded extensions (Extensions screen scan/load results)

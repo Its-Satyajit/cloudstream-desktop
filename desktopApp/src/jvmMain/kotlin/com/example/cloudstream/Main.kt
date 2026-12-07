@@ -63,7 +63,7 @@ fun MainScreen(
             }
             Column(modifier = Modifier.fillMaxSize()) {
                 when (section) {
-                    DesktopSection.HOME -> HomeScreen(bookmarks = bookmarks)
+                    DesktopSection.HOME -> HomeScreen(bookmarks = bookmarks, settings = settings)
                     DesktopSection.CONTINUE_WATCHING -> ContinueWatchingScreen(repository = repository)
                     DesktopSection.BOOKMARKS -> BookmarksScreen(repository = bookmarks)
                     DesktopSection.EXTENSIONS -> ExtensionsScreen()

@@ -36,13 +36,16 @@ import com.example.cloudstream.content.StreamSource
 import com.example.cloudstream.desktop.playback.DefaultPlaybackLauncher
 import com.example.cloudstream.desktop.playback.PlaybackLaunchRequest
 import com.example.cloudstream.desktop.playback.PlaybackLauncher
+import com.example.cloudstream.desktop.playback.PlaybackSourceSelector
+import com.example.cloudstream.desktop.storage.JsonSettingsStore
 import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
     provider: ContentProvider = DemoContentProvider(),
     playbackLauncher: PlaybackLauncher = DefaultPlaybackLauncher(),
-    bookmarks: BookmarkRepository = InMemoryBookmarkRepository()
+    bookmarks: BookmarkRepository = InMemoryBookmarkRepository(),
+    settings: JsonSettingsStore? = null
 ) {
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
@@ -64,6 +67,11 @@ fun HomeScreen(
         }
     }
 
+    fun playSource(detail: MediaDetail, source: StreamSource) {
+        val result = playbackLauncher.launch(PlaybackLaunchRequest(title = detail.name, source = source))
+        playbackStatus = result.message
+    }
+
     fun openDetail(result: SearchResult) {
         scope.launch {
             status = "Loading ${result.name}..."
@@ -71,17 +79,21 @@ fun HomeScreen(
                 .onSuccess { detail ->
                     selected = detail
                     val firstEpisode = detail.episodes.firstOrNull()?.data
-                    sources = if (firstEpisode != null) provider.loadLinks(firstEpisode) else emptyList()
+                    val loadedSources = if (firstEpisode != null) provider.loadLinks(firstEpisode) else emptyList()
+                    sources = loadedSources
                     playbackStatus = null
                     status = "Loaded ${detail.name}"
+                    val autoplay = settings?.getBoolean(SettingsKeys.AUTOPLAY_NEXT, false) == true
+                    if (autoplay) {
+                        val preferred = settings?.getString(SettingsKeys.PREFERRED_QUALITY)
+                        val chosen = PlaybackSourceSelector.select(loadedSources, preferred)
+                        if (chosen != null) {
+                            playSource(detail, chosen)
+                        }
+                    }
                 }
                 .onFailure { status = "Load failed: ${it.message}" }
         }
-    }
-
-    fun playSource(detail: MediaDetail, source: StreamSource) {
-        val result = playbackLauncher.launch(PlaybackLaunchRequest(title = detail.name, source = source))
-        playbackStatus = result.message
     }
 
     LaunchedEffect(provider) { runSearch() }
@@ -147,7 +159,15 @@ fun HomeScreen(
                     Text("• $label")
                 }
                 HorizontalDivider()
+                val preferredQuality = settings?.getString(SettingsKeys.PREFERRED_QUALITY).orEmpty()
+                val autoplay = settings?.getBoolean(SettingsKeys.AUTOPLAY_NEXT, false) == true
                 Text("Sources", style = MaterialTheme.typography.titleMedium)
+                if (preferredQuality.isNotBlank() || autoplay) {
+                    Text(
+                        "Playback prefs: quality=${preferredQuality.ifBlank { "auto" }}, autoplay=$autoplay",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 if (sources.isEmpty()) Text("No sources loaded.")
                 sources.forEach { source ->
                     Card(modifier = Modifier.fillMaxWidth()) {
