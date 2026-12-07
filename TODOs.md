@@ -50,7 +50,7 @@
 - [x] Create MediaPlaybackAdapter interface specification
 - [x] Create NotificationAdapter interface
 - [x] Research libmpv native dependencies
-- [ ] Investigate VLC as fallback option
+- [x] Investigate VLC as fallback option (documented in ADR-0006)
 
 ### Git Repository Management ✓
 - [x] Initialized Git repository
