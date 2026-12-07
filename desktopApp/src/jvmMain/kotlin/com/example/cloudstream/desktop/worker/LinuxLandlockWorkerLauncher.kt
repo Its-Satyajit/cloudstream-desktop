@@ -25,7 +25,7 @@ class LinuxLandlockWorkerLauncher(
     ): PreparedSandboxCommand {
         val base = bwrap.prepare(javaCommand, jvmArgs, classpath, mainClass, programArgs, stagingRoot)
         try {
-            val helperHost = compileHelper(base.writableDir.resolve("landlock_exec").toFile())
+            val helperHost = compileHelper(base.writableDir.resolve("work").resolve("landlock_exec").toFile())
             val helperInSandbox = "/sandbox-work/landlock_exec"
             // Build landlock command: landlock_exec --ro ... --rw ... -- java ...
             val ll = mutableListOf<String>()
@@ -39,6 +39,15 @@ class LinuxLandlockWorkerLauncher(
                 val p = runCatching { File(entry).canonicalFile.absolutePath }.getOrNull() ?: return@forEach
                 ll += listOf("--ro", p)
             }
+            // Java runtime may be outside /usr (e.g. SDKMAN). Allow its real path.
+            val javaReal = runCatching { File(javaCommand).canonicalFile.absolutePath }.getOrNull()
+            if (javaReal != null) ll += listOf("--ro", javaReal)
+            val javaHome = runCatching {
+                val p = File(javaCommand).canonicalFile.toPath()
+                val parent = p.parent
+                if (parent != null && parent.fileName?.toString() == "bin") parent.parent?.toString() else null
+            }.getOrNull()
+            if (javaHome != null) ll += listOf("--ro", javaHome)
             if (stagingRoot != null) ll += listOf("--ro", stagingRoot.canonicalFile.absolutePath)
             // Writable rules
             ll += listOf("--rw", "/sandbox-home")
@@ -52,16 +61,11 @@ class LinuxLandlockWorkerLauncher(
             ll += listOf("-cp", classpath.joinToString(File.pathSeparator), mainClass)
             ll += programArgs
 
-            // Inject helper bind mount and replace command tail.
+            // Helper is in sandbox work dir (already bind-mounted).
             val cmd = base.command.toMutableList()
-            // bind helper binary read-only inside sandbox
-            val insertAt = cmd.indexOf("--clearenv").takeIf { it >= 0 } ?: cmd.size
-            cmd.add(insertAt, "--ro-bind")
-            cmd.add(insertAt + 1, helperHost.absolutePath)
-            cmd.add(insertAt + 2, helperInSandbox)
 
-            // Replace tail (javaCommand ...) with landlock wrapper
-            val javaIdx = cmd.indexOf(javaCommand)
+            // Replace tail (javaCommand ...) with landlock wrapper. Use lastIndexOf: java path may also appear in --ro-bind.
+            val javaIdx = cmd.lastIndexOf(javaCommand)
             if (javaIdx < 0) throw WorkerProcessException("Cannot locate java command in bwrap argv for Landlock wrapping")
             val newCmd = cmd.subList(0, javaIdx).toMutableList()
             newCmd += ll
@@ -105,7 +109,12 @@ class LinuxLandlockWorkerLauncher(
         fun defaultHelperSource(): String {
             val env = System.getenv("CS_LANDLOCK_HELPER_SRC")
             if (!env.isNullOrBlank()) return env
-            return File("scripts/landlock_exec.c").absolutePath
+            val candidates = listOf(
+                File("scripts/landlock_exec.c"),
+                File(System.getProperty("user.dir"), "scripts/landlock_exec.c"),
+                File("/mnt/BLACK-BOX/Documents/Projects/cloudstream-desktop/scripts/landlock_exec.c"),
+            )
+            return candidates.firstOrNull { it.isFile }?.absolutePath ?: File("scripts/landlock_exec.c").absolutePath
         }
     }
 }

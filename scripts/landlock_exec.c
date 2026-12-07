@@ -32,11 +32,23 @@ static void die(const char *msg) {
     _exit(127);
 }
 
+static __u64 file_access_only(__u64 access) {
+    __u64 dir_only = LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REMOVE_DIR | LANDLOCK_ACCESS_FS_MAKE_DIR | LANDLOCK_ACCESS_FS_MAKE_REG | LANDLOCK_ACCESS_FS_MAKE_SOCK | LANDLOCK_ACCESS_FS_MAKE_FIFO | LANDLOCK_ACCESS_FS_MAKE_BLOCK | LANDLOCK_ACCESS_FS_MAKE_SYM;
+#ifdef LANDLOCK_ACCESS_FS_REFER
+    dir_only |= LANDLOCK_ACCESS_FS_REFER;
+#endif
+    return access & ~dir_only;
+}
+
 static void add_path_rule(int ruleset_fd, const char *path, __u64 allowed) {
     int fd = open(path, O_PATH | O_CLOEXEC);
     if (fd < 0) {
         fprintf(stderr, "landlock_exec: skip path %s: %s\n", path, strerror(errno));
         return;
+    }
+    struct stat st;
+    if (fstat(fd, &st) == 0 && !S_ISDIR(st.st_mode)) {
+        allowed = file_access_only(allowed);
     }
     struct landlock_path_beneath_attr attr = {0};
     attr.allowed_access = allowed;
@@ -45,6 +57,7 @@ static void add_path_rule(int ruleset_fd, const char *path, __u64 allowed) {
         int e = errno;
         close(fd);
         errno = e;
+        fprintf(stderr, "landlock_exec: path=%s\n", path);
         die("landlock_add_rule failed");
     }
     close(fd);
