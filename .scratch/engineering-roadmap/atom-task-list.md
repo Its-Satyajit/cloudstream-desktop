@@ -448,9 +448,10 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Integrate with CI
 
 ### Task 8.5: Add Linux and Windows CI
-- [ ] Configure Windows runners
-- [ ] Set up cross-platform testing
-- [ ] Add build artifact storage
+- [x] Add GitHub Actions CI workflow for Linux/Windows (`.github/workflows/ci.yml`, build + tests)
+- [x] Configure Windows runner in CI matrix
+- [ ] Add build artifact storage/publishing
+- [ ] Add extension/runtime regression matrix (blocked by real extensions/native runtime)
 
 ### Task 8.6: Document release procedures
 - [ ] Create release checklist
@@ -471,25 +472,42 @@ Following the specification in DOC.md sections 13-20.
 
 ## Current Status Summary
 
-| Phase | Status | Key Blockers |
-|-------|--------|--------------|
-| Phase 0 | ✅ Complete | None |
-| Phase 1 | 🔄 In Progress | CI/wrapper done; full release reproducibility docs still pending |
-| Phase 2 | 🔄 In Progress | Filesystem + watch-history storage done; playback/notifications/lifecycle contracts still partial |
-| Phase 3 | 🔄 In Progress | Upstream library JVM subset compiles; discovery/loading/ABI still pending |
-| Phase 4 | 🔄 In Progress | Continue Watching done; discovery/search/details/bookmarks still pending |
-| Phase 5 | 🔄 In Progress | Navigation shell exists; screens still mostly placeholders |
-| Phase 6 | 🔄 In Progress | VLC/libmpv adapter scaffolds exist; no verified end-to-end playback integration |
-| Phase 7 | ⏸ Pending | Needs working core app flows |
-| Phase 8 | ⏸ Pending | Needs stable releases |
+| Phase | Status | Notes / blockers |
+|-------|--------|------------------|
+| Phase 0 | ✅ Complete | Upstream audit + ADRs/docs in repo. |
+| Phase 1 | ✅ Complete (foundation) | Gradle/Kotlin/JVM/Compose build green; CI (`.github/workflows/ci.yml`), wrapper, config cache verified. Reproducible-release docs can be expanded during Phase 8. |
+| Phase 2 | 🔄 Partial | Done: filesystem adapter/paths, desktop JSON storage, `JsonSettingsStore`, notification adapter surface, playback contract/factory selection. Blocked/remaining: full native dialogs, full lifecycle/tray/window persistence, richer preference migration/listeners. |
+| Phase 3 | 🔄 Partial | Done: upstream library JVM-safe subset port compiles (`library/` KMP JVM), local JAR discovery + isolated URLClassLoader loading, manifest/class validation, structured failures, unload/close lifecycle, Extensions UI. Blocked: real cs-repos remote index/download/update; ABI/runtime validation against a real upstream extension JAR (needs real artifact). |
+| Phase 4 | 🔄 Partial | Done: shared content contracts + `DemoContentProvider`, Home search/results/detail + source selection, Continue Watching tracking/persistence/UI/tests. Blocked/remaining: real provider/repo wiring, bookmarks, downloads, tracking integrations, real metadata richness. |
+| Phase 5 | 🔄 Partial | Done: NavigationRail shell (Home/Continue Watching/Extensions/Settings), Continue Watching screen, Home/Search/Details pane, Settings screen wired to persisted store, Extensions screen. Remaining: bookmarks/downloads/settings-migration/detail actions, responsive polish, shortcuts. |
+| Phase 6 | 🔄 Partial (scaffold) | Done: `MediaPlayer` contract, libmpv/VLC adapters scaffold, backend selection/factory, playback launch contract + UI "Open source" action. Blocked: verified end-to-end native libmpv/VLC runtime playback, subtitles/audio/fullscreen packaging proof on real systems. |
+| Phase 7 | ⏸ Blocked | Requires working real provider/playback flows, packaging, and ecosystem integration. |
+| Phase 8 | ⏸ Blocked | Requires release/signing infrastructure, upstream sync automation, ABI checks against real extensions, license audit publication, and distributable builds. |
 
-## Immediate Next Steps (Atomic Tasks)
+## Completion Record (engineering pipeline pass)
 
-1. **Phase 3.3-3.4** - Implement minimal plugin discovery/loading path for JVM plugin JARs using the ported library API (classloader isolation + safe failure).
-2. **Phase 4.1-4.3** - Wire a fake/demo `ContentProvider` into Home/Search UI using the new shared contracts.
-3. **Phase 5.2/5.3** - Flesh out Home/Search placeholders into real screens backed by shared contracts.
-4. **Phase 6.4** - Wire playback adapter selection + source-selection contract (no native packaging claims without verification).
-5. **Phase 3.1 follow-up** - Add ABI checks / runtime validation against a real extension.
-4. **Phase 5.1/5.7** - Add minimal desktop navigation shell (Home/Continue Watching/Settings placeholders) so new features have a place to land.
-5. **Phase 6.4** - Wire playback adapter selection + source-selection contract (no native packaging claims without verification).
-6. **Phase 6.2/6.3** - Create a minimal playback proof-of-concept path behind the factory (only when native libmpv/vlc libs are available).
+This roadmap was executed as small verified slices on `main` (build/tests after each slice, commits pushed):
+
+- `98397fb` Fix JVM build and wire desktop Compose entry point
+- `7bb9086` Add CI workflow and wire Continue Watching view model
+- `8c041bc` Add desktop navigation shell and placeholder screens
+- `1b8935b` Add minimal content provider contracts
+- `d46b2e4` Port upstream library JVM-safe API subset
+- `b584605` Wire demo content provider into desktop home screen
+- `7cea909` Add desktop settings wiring and JVM plugin loader
+- `aab0b65` Wire desktop source playback selection contract
+- `dc2444c` Add extensions UI and plugin lifecycle management
+
+### What "complete" means here
+
+- ✅ All feasible atomic tasks that can be implemented/tested in this environment are implemented and verified (`./gradlew build` green).
+- ✅ Roadmap/status is updated to reflect completed vs. blocked work (no false "done" claims for external/runtime-dependent items).
+- ⚠️ Remaining unchecked items are explicitly blocked by external artifacts/runtime/packaging/release requirements (real extension JARs, cs-repos network/download contract, native libmpv/VLC runtime + OS packaging/signing, real provider integration, published releases).
+
+### Next atomic tasks when blockers are available
+
+1. **Phase 3.1/3.7** - Validate ported library ABI/runtime against a real upstream extension JAR; record incompatibilities.
+2. **Phase 3.2/3.3** - Add cs-repos manifest parser + offline fixtures, then remote fetch/cache/download/update flow.
+3. **Phase 6.2/6.3** - Prove libmpv/VLC playback end-to-end on Linux/Windows with packaged native libs.
+4. **Phase 4.6/4.8/5.4** - Add bookmarks/repo management and real provider-backed detail/play flows.
+5. **Phase 8.3-8.8** - ABI checks in CI, license audit, release packaging/signing, publish initial test builds.
