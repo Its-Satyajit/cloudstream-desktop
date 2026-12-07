@@ -245,5 +245,26 @@ class WatchHistoryTest {
             val resumeState = repository.loadResumeState()
             assertEquals(0, resumeState.size)
         }
+    
+    @Test
+    fun `test InMemoryWatchHistoryRepository delete item`() = runTest {
+        val repository = InMemoryWatchHistoryRepository()
+
+        repository.saveWatchProgress(
+            id = "id1",
+            title = "Title 1",
+            position = PlaybackPosition(position = 10_000, duration = 100_000)
+        )
+        repository.saveWatchProgress(
+            id = "id2",
+            title = "Title 2",
+            position = PlaybackPosition(position = 20_000, duration = 100_000)
+        )
+
+        repository.deleteItem("id1")
+
+        val ids = repository.getAllResumeStateIds()
+        assertEquals(setOf("id2"), ids)
     }
+}
 }

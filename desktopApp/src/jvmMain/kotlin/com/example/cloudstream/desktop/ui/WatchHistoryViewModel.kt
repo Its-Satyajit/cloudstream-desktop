@@ -54,8 +54,15 @@ class WatchHistoryViewModel(
      */
     fun deleteItem(itemId: String) {
         scope.launch {
-            // TODO: add per-item deletion to repository API.
-            _state.value = _state.value.copy(items = _state.value.items.filterNot { it.id == itemId })
+            try {
+                repository.deleteItem(itemId)
+                _state.value = _state.value.copy(
+                    items = _state.value.items.filterNot { it.id == itemId },
+                    error = null
+                )
+            } catch (t: Throwable) {
+                _state.value = _state.value.copy(error = t.message ?: "Failed to delete item")
+            }
         }
     }
 

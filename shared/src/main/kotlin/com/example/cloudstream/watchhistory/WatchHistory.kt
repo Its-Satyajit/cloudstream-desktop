@@ -203,6 +203,14 @@ class InMemoryWatchHistoryRepository {
     }
     
     /**
+     * Remove a single item from continue watching/history.
+     */
+    suspend fun deleteItem(id: String) {
+        watchHistoryEntries.removeAll { it.id == id }
+        _resumeState.value = _resumeState.value.filterNot { it.id == id }
+    }
+
+    /**
      * Clear all history
      */
     suspend fun clearHistory() {

@@ -219,9 +219,10 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Add bookmark management UI
 
 ### Task 4.7: History
-- [ ] Implement watch history tracking
-- [ ] Create history repository
-- [ ] Add history management UI
+- [x] Implement watch history tracking (PlaybackPosition/ResumeWatchingResult/WatchHistoryEntry)
+- [x] Create history repository (InMemoryWatchHistoryRepository + per-item delete/clear)
+- [x] Add history management UI (Continue Watching screen + ViewModel wired to repository)
+- [x] Add unit tests (shared watch history + desktopApp ViewModel)
 
 ### Task 4.8: Repository management
 - [ ] Manage extension repositories
