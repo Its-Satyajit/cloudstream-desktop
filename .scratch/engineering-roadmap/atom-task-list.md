@@ -15,6 +15,7 @@ Following the specification in DOC.md sections 13-20.
 
 ### Task 0.2: Configure upstream remote
 - ✅ Upstream remote configured for cloudstream-v4.9.1
+- ✅ Local upstream snapshots vendored for reference in `upstreams/` (`cloudstream-v4.9.1/`, `cs-repos-v4.5.4/`, `cs-repos-v4.9.1/`, `newpipeextractor-v0.26.3/`, `nicehttp-vLatest/`, `testplugins-v4.5.4/`, `testplugins-v4.9.1/`, plus README/dependencies notes)
 
 ### Task 0.3: Enumerate official organization repositories
 - ✅ Identified: cloudstream, NiceHttp, gradle, extensions, cs-repos, etc.
