@@ -458,14 +458,16 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Add extension/runtime regression matrix (blocked by real extensions/native runtime)
 
 ### Task 8.6: Document release procedures
-- [ ] Create release checklist
-- [ ] Define versioning scheme
-- [ ] Document packaging process
+- [x] Create release checklist (`docs/release-checklist.md`)
+- [x] Define versioning scheme (SemVer/tagging in release checklist)
+- [x] Document packaging process (draft checklist; real packaging/signing still pending)
+
 
 ### Task 8.7: Audit licenses
-- [ ] Inventory third-party dependencies
-- [ ] Document license compliance
-- [ ] Create LICENSES.md
+- [x] Inventory declared third-party dependencies (`docs/licenses.md`)
+- [x] Create LICENSES.md (`LICENSES.md` -> docs/licenses.md)
+- [ ] Complete legal/compliance audit (transitive deps, upstream CloudStream obligations, NewPipeExtractor GPL compatibility, native libmpv/VLC/FFmpeg redistribution)
+- [ ] Add root project LICENSE and packaged third-party notices before release
 
 ### Task 8.8: Publish initial releases
 - [ ] Tag initial release
