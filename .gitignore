@@ -1,0 +1,47 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/
+gradle/wrapper/
+!**/src/main/**/application.properties
+
+# IDEs
+.idea/
+*.iws
+*.iml
+*.ipr
+
+# OS
+.DS_Store
+.TMS
+.local/
+
+# Build outputs
+*.jar
+*.class
+*.exe
+*.msi
+
+# Local configurations
+local.properties
+
+# Maven local repository
+~/.m2/repository/
+
+# Node.js (for packaging scripts)
+node_modules/
+
+# Coverage reports
+.coverage/
+*.coverage
+
+# Environment specific configs (if you have them)
+.env.local
+
+# Upstreams directory (pinned external repositories)
+# These are references to external projects, not source files to commit
+upstreams/
+
+# But keep the documentation
+!upstreams/README.md
+!upstreams/dependencies.md

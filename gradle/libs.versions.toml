@@ -1,0 +1,40 @@
+# CloudStream Desktop - Version Catalog
+# Kotlin Multiplatform + Compose Multiplatform
+
+[versions]
+kotlin = "2.0.0"
+compose = "1.6.0"
+kotlinx = "1.9.0"
+
+[libraries]
+# Kotlin
+kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
+
+# Compose Multiplatform
+compose-bom = { module = "org.jetbrains.compose:compose-bom", version.ref = "compose" }
+compose-ui = { module = "org.jetbrains.compose.ui:ui" }
+compose-material = { module = "org.jetbrains.compose.material:material" }
+compose-material3 = { module = "org.jetbrains.compose.material3:material3" }
+compose-desktop = { module = "org.jetbrains.compose.desktop:desktop" }
+compose-compiler = { module = "org.jetbrains.compose.compiler:compiler" }
+
+# Kotlinx
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx" }
+kotlinx-coroutines-flow = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-flow", version.ref = "kotlinx" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx" }
+kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx" }
+kotlinx-serialization = { module = "org.jetbrains.kotlinx:kotlinx-serialization", version.ref = "kotlinx" }
+
+# Testing
+junit = { module = "org.junit:junit", version = "5.10.0" }
+
+[bundles]
+kotlinx = ["kotlinx-coroutines-core", "kotlinx-coroutines-flow", "kotlinx-serialization-json", "kotlinx-datetime"]
+compose = ["compose-ui", "compose-material3", "compose-desktop"]
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose" }

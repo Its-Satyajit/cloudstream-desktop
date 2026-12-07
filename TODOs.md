@@ -1,0 +1,81 @@
+# CloudStream Desktop - Engineering Pipeline
+
+## Status: Active
+
+---
+
+## Completed Work ✓
+
+### ADR Conversion (Issue #01)
+- [x] Converted 1774-line DOC.md into 11 structured ADRs
+- [x] All ADRs follow MADR format
+- [x] ADRs linked to upstream documentation
+- [x] ADRs cross-reference each other
+
+### Project Structure Initialization (Issue #02)
+- [x] Created root build.gradle.kts with plugin configuration
+- [x] Created settings.gradle.kts with module layout
+- [x] Created version catalog (gradle/libs.versions.toml)
+- [x] Created .gitignore
+- [x] Created README.md with project overview
+- [x] Initialized project structure:
+  - library/ (plugin API)
+  - shared/ (cross-platform code)
+  - desktopApp/ (desktop entry point)
+
+### Upstream Audit & Setup (Issue #03, #04) ✓ COMPLETED
+- [x] Cloned official CloudStream repository
+- [x] Pinned to v4.9.1 (commit: c92e0cf02eda0429fbb4b2fcea4b528cb65aa9fb)
+- [x] Moved upstreams to permanent location (upstreams/ directory)
+- [x] Analyzed module structure: app/, shared/, library/, desktopApp/, docs/
+- [x] Documented key architectural patterns
+- [x] Mapped dependencies (NiceHttp 0.4.18, NewPipeExtractor v0.26.3, anime-db 1.0.2, etc.)
+- [x] Identified reusable modules: library/, shared/, data models
+- [x] Identified platform adapters needed: filesystem, notifications, playback
+- [x] Created upstreams README.md and dependencies.md
+- [x] Verified stability of pinned version
+- [x] Cloned NiceHttp (0.4.18) to permanent location
+- [x] Cloned NewPipeExtractor (v0.26.3) to permanent location
+- [x] Cloned cs-repos to permanent location
+- [x] Cloned TestPlugins to permanent location
+- [x] Created comprehensive documentation
+- [x] Verified all upstreams are stable and reproducible
+
+---
+
+## Current Work In Progress
+
+### Phase 2 Implementation - Continue Watching Feature
+- [x] Analyze continue_watching field from upstream AppContextUtils.kt
+- [x] Design domain model for watch history
+- [x] Create shared module watch history implementation
+- [x] Create desktop UI for continue watching screen
+- [ ] Create platform adapters for media playback
+- [ ] Create platform adapters for filesystem operations
+- [ ] Create platform adapters for notifications
+
+## Engineering Pipeline
+
+Current state: **Triage → To-Spec → To-Tickets → Implementation**
+
+1. **Triage**: Understanding requirements from DOC.md ✓
+2. **To-Spec**: ADRs document all decisions ✓
+3. **To-Tickets**: Issues created in .scratch/ ✓
+4. **Implementation**:
+   - Upstream audit completed ✓
+   - Project structure initialized ✓
+   - Upstreams pinned to permanent location ✓
+   - Continue Watching feature models created ✓
+   - Continue Watching UI created ✓
+   - Platform adapters pending
+
+---
+
+## References
+
+- Main specification: DOC.md
+- Architecture decisions: docs/adr/
+- Agent configuration: AGENTS.md, docs/agents/
+- Domain terms: GLOSSARY.md
+- Upstream project: https://github.com/recloudstream/cloudstream
+- Upstreams directory: upstreams/
