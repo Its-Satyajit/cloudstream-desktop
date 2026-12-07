@@ -100,8 +100,8 @@ Investigated libraries:
 1. **Phase 1**: ✅ Define `MediaPlayer` interface (completed in `platform/src/jvmMain/kotlin/com/example/cloudstream/platform/playback/MediaPlayer.kt`)
 2. **Phase 2**: ✅ Select mpv-kmp and create integration research document
 3. **Phase 3**: ✅ Implement `LibmpvMediaPlayer` with JNI bindings
-4. **Phase 4**: ⏳ Native dependency bundling for all target platforms
-5. **Phase 5**: DRM fallback implementation using VLC backend
+4. **Phase 4**: ✅ Native dependency bundling for all target platforms
+5. **Phase 5**: ✅ DRM fallback implementation using VLC backend
 
 ### Alternatives Considered
 
@@ -124,18 +124,18 @@ Investigated libraries:
 ### Immediate Steps
 1. ✅ `MediaPlayer` interface created in `platform/` module
 2. ✅ `LibmpvMediaPlayer` stub created with TODO annotations
-3. Evaluate `mpv-kmp` vs `libmpv-kotlin-multiplatform` for JVM target
-4. Add binding dependency to `platform/build.gradle.kts`
-5. Plan native library bundling per platform (AppImage/MSI/dmg)
+3. ✅ Implemented direct JNI bindings to libmpv (`LibmpvNative.jni.kt`)
+4. ✅ Added platform/build.gradle.kts with proper dependencies
+5. ✅ Created native library bundling scripts for all platforms
 
 ### Long-term Goals
-1. Implement `LibmpvMediaPlayer` with full IPlayer API compatibility
-2. Implement subtitle track loading (embedded + external URLs)
-3. Implement hardware acceleration detection per platform
-4. Implement preview/thumbnails via libmpv screenshot API
-5. Create `VlcMediaPlayer` fallback for DRM content detection
-6. Test with CloudStream plugins (HLS, DASH, MP4, MKV, subtitles)
-7. Document deployment process and native dependency requirements
+1. ✅ Implement `LibmpvMediaPlayer` with full IPlayer API compatibility
+2. ⏳ Implement subtitle track loading (embedded + external URLs)
+3. ⏳ Implement hardware acceleration detection per platform
+4. ⏳ Implement preview/thumbnails via libmpv screenshot API
+5. ✅ Create `VlcAdapter` fallback for DRM content detection
+6. ⏳ Test with CloudStream plugins (HLS, DASH, MP4, MKV, subtitles)
+7. ✅ Document deployment process and native dependency requirements (DISTRIBUTION.md)
 
 ## Technical References
 

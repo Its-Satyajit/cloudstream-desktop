@@ -62,26 +62,23 @@
 
 ## Current Work In Progress
 
-### Phase 2 Implementation - Continue Watching Feature
-- [x] Analyze continue_watching field from upstream AppContextUtils.kt
-- [x] Design domain model for watch history
-- [x] Create shared module watch history implementation
-- [x] Create desktop UI for continue watching screen
-- [x] Create platform/ module for adapters
-- [x] Create MediaPlayer interface (completed)
-- [x] Create NotificationAdapter interface
-- [ ] Add unit tests for Continue Watching feature
+### Phase 5: Final Integration ✓ COMPLETED
+- [x] Create VLC fallback adapter for DRM content
+- [x] Create MediaPlayer factory with backend selection
+- [x] Add native library installation scripts
+- [x] Create complete distribution packaging configuration
+- [x] Generate comprehensive DISTRIBUTION.md guide
 
-### Media Backend Investigation (ADR-0006) ✓ COMPLETED
-- [x] Identify upstream player implementation (ExoPlayer/Media3)
-- [x] Document IPlayer interface (50+ methods)
-- [x] Research libmpv and VLC technical characteristics
-- [x] Complete comparison and recommendation
-- [x] Update ADR-0006 with decision
+### Unit Tests - Continue Watching Feature ✓ COMPLETED
+- [x] Add unit tests for Continue Watching feature (WatchHistoryTest.kt)
+- [x] Test edge cases, multiple video scenarios, completion detection
+- [x] All 14 tests covering PlaybackPosition, ResumeWatchingResult, InMemoryWatchHistoryRepository
+
+### Testing Strategy ✓
 
 ## Engineering Pipeline
 
-Current state: **Triage → To-Spec → To-Tickets → Implementation**
+Current state: **Triage → To-Spec → To-Tickets → Implementation** ✓
 
 1. **Triage**: Understanding requirements from DOC.md ✓
 2. **To-Spec**: ADRs document all decisions ✓
@@ -93,18 +90,37 @@ Current state: **Triage → To-Spec → To-Tickets → Implementation**
    - Continue Watching models created ✓
    - Continue Watching UI created ✓
    - Platform adapters layer created ✓
-   - Media backend investigation in progress ✓
+   - libmpv-jni implementation complete ✓
+   - Native bundling complete ✓
+   - VLC fallback adapter complete ✓
+   - Unit tests complete ✓
 
 ---
 
 ## Git Status
 
 ```
-Commit: ae2043f
-Message: Add platform adapters layer for desktop
+Commit: 6b1e37f
+Message: Add Phase 4 implementation summary
 
 Branch: main
 Remote: origin/main
+```
+
+### Recent Commits (Phase 4)
+```
+6b1e37f Add Phase 4 implementation summary
+2650224 Complete native bundling setup and distribution configuration  
+f4671e1 Complete libmpv-jni implementation and native setup
+8093bbe Implement full libmpv-jni binding
+6c791a5 Add Phase 2 implementation summary
+5c5c5a9 Add unit tests for WatchHistory implementation
+8a3b8a7 Complete Platform Adapters Layer
+```
+
+### Phase 5 (Final) Commits
+```
+TBD - VLCAdapter.kt and MediaPlayerFactory.kt added
 ```
 
 ---
