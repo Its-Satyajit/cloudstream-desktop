@@ -425,23 +425,24 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Add auto-update mechanism
 
 ### Task 7.10: Documentation
-- [ ] Update user documentation
-- [ ] Create developer docs
-- [ ] Add troubleshooting guide
+- [x] Create developer docs (`docs/developer-guide.md`)
+- [x] Add troubleshooting guide (`docs/troubleshooting.md`)
+- [x] Add upstream sync/user-facing dev notes (`docs/upstream-sync.md`, existing ADRs)
+- [ ] Expand end-user docs/screenshots after real playback/provider flows exist
 
 ---
 
 ## Phase 8 — Upstream synchronization and release ⏸ BLOCKED (needs release/infra/artifacts)
 
 ### Task 8.1: Automate upstream checks
-- [ ] Create upstream monitoring script
-- [ ] Set up change detection
-- [ ] Document sync procedure
+- [x] Document upstream check/sync procedure (`docs/upstream-sync.md`, `upstreams/README.md`)
+- [ ] Create automated upstream monitoring script (future CI/job)
+- [ ] Set up automated change detection
 
 ### Task 8.2: Establish synchronization workflows
-- [ ] Create sync branch strategy
-- [ ] Define merge/rebase policies
-- [ ] Document conflict resolution
+- [x] Document sync workflow + conflict policy (`docs/upstream-sync.md`)
+- [ ] Create sync branch strategy automation (when regular upstream sync begins)
+- [ ] Define merge/rebase enforcement in CI/process
 
 ### Task 8.3: Add ABI compatibility checks
 - [ ] Configure ABI validation plugin
