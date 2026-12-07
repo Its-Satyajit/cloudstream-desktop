@@ -4,21 +4,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import com.example.cloudstream.desktop.storage.DesktopPaths
 import com.example.cloudstream.desktop.storage.FileWatchHistoryStorage
+import com.example.cloudstream.desktop.storage.JsonSettingsStore
 import com.example.cloudstream.desktop.ui.ContinueWatchingScreen
 import com.example.cloudstream.desktop.ui.HomeScreen
 import com.example.cloudstream.desktop.ui.SettingsScreen
@@ -32,7 +32,7 @@ private enum class DesktopSection(val label: String) {
 }
 
 @Composable
-fun MainScreen(repository: WatchHistoryRepository) {
+fun MainScreen(repository: WatchHistoryRepository, settings: JsonSettingsStore) {
     var section by remember { mutableStateOf(DesktopSection.CONTINUE_WATCHING) }
 
     MaterialTheme {
@@ -51,7 +51,7 @@ fun MainScreen(repository: WatchHistoryRepository) {
                 when (section) {
                     DesktopSection.HOME -> HomeScreen()
                     DesktopSection.CONTINUE_WATCHING -> ContinueWatchingScreen(repository = repository)
-                    DesktopSection.SETTINGS -> SettingsScreen()
+                    DesktopSection.SETTINGS -> SettingsScreen(settings = settings)
                 }
             }
         }
@@ -60,7 +60,8 @@ fun MainScreen(repository: WatchHistoryRepository) {
 
 fun main() = application {
     val repository = PersistedWatchHistoryRepository(FileWatchHistoryStorage())
+    val settings = JsonSettingsStore(FileWatchHistoryStorage(DesktopPaths.settingsFile()))
     Window(onCloseRequest = ::exitApplication, title = "CloudStream Desktop") {
-        MainScreen(repository)
+        MainScreen(repository, settings)
     }
 }

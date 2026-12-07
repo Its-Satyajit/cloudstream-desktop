@@ -121,6 +121,7 @@ Following the specification in DOC.md sections 13-20.
 - [x] Configure user preferences/storage path for desktop app data
 - [x] Persist watch history JSON to desktop app data dir (`FileWatchHistoryStorage`)
 - [x] Add generic JSON settings store (`JsonSettingsStore` + `DesktopPaths.settingsFile()`)
+- [x] Wire Settings screen to persisted store (autoplay/quality demo prefs, reset)
 - [ ] Implement settings migration
 - [ ] Add preference change listeners
 
@@ -160,22 +161,26 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Document packaging requirements
 
 ### Task 3.3: Implement plugin discovery
+- [x] Implement local plugin JAR discovery (scan plugins dir for *.jar, sorted)
 - [ ] Integrate cs-repos for plugin lists
 - [ ] Parse repository manifests
 - [ ] Cache repository data
 
 ### Task 3.4: Implement plugin loading
-- [ ] Design classloader isolation
-- [ ] Implement plugin JAR loading
+- [x] Design classloader isolation (URLClassLoader per plugin, parent = BasePlugin classloader)
+- [x] Implement plugin JAR loading (manifest.json -> pluginClassName -> BasePlugin.load())
+- [x] Add safe failure reporting (per-plugin PluginLoadResult.Success/Failure, no crash on bad jars)
+- [x] Add unit tests for discovery/failure isolation (`JvmPluginLoaderTest`)
 - [ ] Handle dependency resolution
 
 ### Task 3.5: Implement lifecycle handling
-- [ ] Plugin initialization sequence
-- [ ] Plugin shutdown/cleanup
-- [ ] Error isolation per plugin
+- [x] Plugin initialization sequence (filename set + `load()` called)
+- [ ] Plugin shutdown/cleanup (`beforeUnload` wiring)
+- [x] Error isolation per plugin (exceptions captured as Failure)
+- [ ] Runtime error reporting
 
 ### Task 3.6: Implement error reporting
-- [ ] Plugin load failure handling
+- [x] Plugin load failure handling (structured Failure result)
 - [ ] Runtime error reporting
 - [ ] User-facing error messages
 
