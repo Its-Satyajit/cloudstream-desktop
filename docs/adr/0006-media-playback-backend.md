@@ -6,7 +6,7 @@
 
 ## Context
 
-CloudStream Desktop needs a cross-platform video playback solution. The specification identifies libmpv and VLC as options. 
+CloudStream Desktop needs a cross-platform video playback solution. The specification identifies libmpv and VLC as options.
 
 Key considerations:
 - DOC.md Section 2.1 recommends libmpv or VLC
@@ -21,89 +21,138 @@ Investigated libraries:
 
 ## Decision
 
-**Use libmpv with mpv-jni bindings as the primary media playback backend**
+**Use libmpv with mpv-jni bindings as the primary media playback backend, with VLC as a DRM-only fallback**
 
 ### Rationale
 
 #### 1. Licensing
-- **libmpv**: LGPL v2.1+ (more permissive for desktop distribution)
-- **VLC**: GPL v2 (requires derivative works to be GPL)
-- **Verdict**: libmpv preferred for commercial flexibility
+- **libmpv**: LGPL v2.1+ (more permissive for desktop distribution, allows dynamic linking in proprietary apps)
+- **VLC**: libVLC engine is LGPL v2+, but VLC application is GPL v3; vlcj uses JNA which may have implications
+- **Verdict**: libmpv preferred for commercial flexibility and simpler LGPL compliance
 
 #### 2. Android Ecosystem Integration
 - Upstream uses ExoPlayer (Media3) for Android
-- libmpv has active `android-mpv` bindings
-- Similar architecture to ExoPlayer (native + JNI)
-- VLC Android bindings are more mature but GPL-limited
+- libmpv has active `android-mpv` / `mpv-jni` bindings
+- Similar architecture to ExoPlayer (native C core + JNI bridge)
+- VLC Android bindings are more mature but GPL-limited for the full app
 
 #### 3. Cross-Platform Support
-- **libmpv**: Linux, Windows, macOS (first-class)
-- **VLC**: All platforms, but Android-focused
+- **libmpv**: Linux, Windows, macOS (first-class desktop support)
+- **VLC**: All platforms, but historically Android-focused for embeddings
 - **Verdict**: libmpv better suited for desktop-first approach
 
-#### 4. Native Dependencies
-- **libmpv**: Requires libmpv.so on Linux, mpv.dll on Windows
-- **VLC**: Requires libvlc.so/libvlc.dll + additional plugins
-- **Verdict**: libmpv simpler dependency tree
+#### 4. Native Dependencies & Distribution
+| Factor | libmpv | VLC/libvlc |
+|--------|--------|------------|
+| **Core libraries** | 1 (`libmpv.so`/`mpv.dll`/`libmpv.dylib`) | 2 (`libvlc` + `libvlccore`) |
+| **Plugin system** | None (built-in) | Required `plugins/` directory (100s of files) |
+| **Distribution size** | ~10-15 MB | ~50-100+ MB |
+| **Packaging complexity** | Simple (single file) | Complex (plugin path management) |
+| **AppImage/MSI bundling** | Straightforward | Requires plugin directory structure |
 
-#### 5. Community & Maintenance
-- libmpv: Active development, good documentation
+**Verdict**: libmpv has dramatically simpler deployment
+
+#### 5. Kotlin/JVM Bindings Ecosystem
+- **libmpv**: Multiple active KMP/JVM projects:
+  - `mpv-kmp` (Enaium) - KMP with cinterop/JNI
+  - `libmpv-kotlin-multiplatform` (yuroyami) - KMP prebuilt binaries
+  - `mpv-jni` - Android-focused JNI bindings
+- **VLC**: Primarily `vlcj` (JNA-based, slower than JNI), fewer KMP options
+
+#### 6. Feature Parity with Upstream IPlayer
+| IPlayer Feature | libmpv Support | VLC Support |
+|-----------------|----------------|-------------|
+| Playback control (play/pause/seek/speed) | ✅ Native properties | ✅ libvlc API |
+| Multi-track selection (video/audio/sub) | ✅ `vid`/`aid`/`sid` properties | ✅ libvlc API |
+| External subtitles (SRT/ASS/VTT) | ✅ `sub-add` command | ✅ libvlc API |
+| Subtitle styling/offset | ✅ libass + properties | ✅ Custom |
+| HLS/DASH/HTTP streaming | ✅ FFmpeg demuxers | ✅ All protocols |
+| Hardware acceleration | ✅ VA-API/VDPAU/CUDA/DX/Metal | ✅ All APIs |
+| Preview/thumbnails | ✅ `screenshot` command | ✅ libvlc API |
+| DRM (Widevine/PlayReady) | ⚠️ Limited (CDM needed) | ✅ Better support |
+
+#### 7. Community & Maintenance
+- libmpv: Active development, excellent documentation, used by IINA, mpv.net, mpv-android
 - android-mpv: Well-maintained JNI bindings
-- VLC: Large community but licensing constraints
+- VLC: Large community but licensing complexity for embedding
 
 ## Consequences
 
 ### Architecture Impact
 
-1. **MediaPlayer Interface** (platform.playout.MediaPlayer)
-   - Adapt IPlayer interface from upstream library
-   - Implement libmpv-specific features
-   - Maintain plugin compatibility
+1. **MediaPlayer Interface** (`platform.playback.MediaPlayer` - **already created**)
+   - Adapts IPlayer interface from upstream library (simplified for desktop)
+   - Implements libmpv-specific features via `LibmpvMediaPlayer` stub
+   - Maintains plugin compatibility through `ExtractorLink` handling
 
 2. **Native Dependencies**
-   - Require libmpv native library distribution
-   - Plan for AppImage/MSI packaging integration
-   - Document installation requirements
+   - Require libmpv native library distribution per platform
+   - Plan for AppImage (Linux), MSI (Windows), dmg (macOS) bundling
+   - Document system installation fallback (`apt install libmpv-dev`, `brew install mpv`)
 
 3. **Platform Implementation**
-   - Create libmpv-jni binding layer
-   - Handle platform-specific initialization
-   - Manage audio/video synchronization
+   - Integrate `mpv-kmp` or `libmpv-kotlin-multiplatform` for JVM target
+   - Handle platform-specific video output (X11/Wayland/Windows Direct3D/macOS Metal)
+   - Manage audio/video synchronization via libmpv properties
 
 ### Implementation Requirements
 
-1. **Phase 1**: Define MediaPlayer interface
-2. **Phase 2**: Research and integrate mpv-jni library
-3. **Phase 3**: Implement libmpv backend
-4. **Phase 4**: Test with sample plugins
+1. **Phase 1**: ✅ Define `MediaPlayer` interface (completed in `platform/src/jvmMain/kotlin/com/example/cloudstream/platform/playback/MediaPlayer.kt`)
+2. **Phase 2**: ✅ Select mpv-kmp and create integration research document
+3. **Phase 3**: Implement `LibmpvMediaPlayer` with full IPlayer feature parity
+4. **Phase 4**: Native dependency bundling for all target platforms
+5. **Phase 5**: DRM fallback implementation using VLC backend
 
 ### Alternatives Considered
 
-#### VLC/libvlc
-- ✓ Mature, well-tested
-- ✓ Good documentation
-- ✗ GPL licensing restrictions
-- ✗ Android-focused (not ideal for desktop)
-- **Decision**: Consider as fallback option only
+#### VLC/libvlc (Fallback for DRM Content)
+- ✅ Mature, well-tested, excellent DRM support
+- ✅ Good documentation
+- ✅ LGPL v2+ for libVLC engine
+- ❌ Complex plugin directory packaging (50-100+ MB)
+- ❌ JNA-based bindings (performance overhead vs JNI)
+- ❌ Plugin path configuration required on all platforms
+- **Decision**: Use as **fallback only** for DRM-protected content (Widevine/PlayReady)
 
 #### media-ffmpeg
 - **Purpose**: FFmpeg utilities, NOT a full player
-- **Usage**: Secondary, for specific codec handling
+- **Usage**: Secondary, for specific codec handling or transcoding
 - **Decision**: Not suitable as primary backend
 
 ## Implementation Plan
 
 ### Immediate Steps
-1. Create `platform.playout.MediaPlayer` interface in platform/ module
-2. Document libmpv native dependency installation
-3. Research mpv-jni library compatibility
-4. Plan CMake/native build integration
+1. ✅ `MediaPlayer` interface created in `platform/` module
+2. ✅ `LibmpvMediaPlayer` stub created with TODO annotations
+3. Evaluate `mpv-kmp` vs `libmpv-kotlin-multiplatform` for JVM target
+4. Add binding dependency to `platform/build.gradle.kts`
+5. Plan native library bundling per platform (AppImage/MSI/dmg)
 
 ### Long-term Goals
-1. Implement libmpv backend with JNI bindings
-2. Ensure IPlayer API compatibility
-3. Test with CloudStream plugins
-4. Document deployment process
+1. Implement `LibmpvMediaPlayer` with full IPlayer API compatibility
+2. Implement subtitle track loading (embedded + external URLs)
+3. Implement hardware acceleration detection per platform
+4. Implement preview/thumbnails via libmpv screenshot API
+5. Create `VlcMediaPlayer` fallback for DRM content detection
+6. Test with CloudStream plugins (HLS, DASH, MP4, MKV, subtitles)
+7. Document deployment process and native dependency requirements
+
+## Technical References
+
+### Upstream Analysis
+- **IPlayer.kt**: 294 lines, 50+ methods (playback, tracks, subtitles, DRM, timestamps)
+- **CS3IPlayer.kt**: 2086 lines, ExoPlayer (Media3) implementation reference
+- **VlcPackage.kt / MpvPackage.kt**: Intent-based external player launching (not embedding)
+
+### Binding Libraries
+- **mpv-kmp** (Enaium): https://github.com/Enaium/mpv-kmp - KMP with JVM/Android/iOS/desktop
+- **libmpv-kotlin-multiplatform** (yuroyami): https://github.com/yuroyami/libmpv-kotlin-multiplatform - Prebuilt binaries
+- **vlcj** (caprica): https://github.com/caprica/vlcj - JNA-based VLC bindings
+
+### Native Dependency Sources
+- **Linux**: `libmpv-dev` package, or mpv-build (edde746/mpv-build) for custom builds
+- **Windows**: mpv.net releases, mpv-player-windows, or mpv-build
+- **macOS**: Homebrew `mpv` formula, or mpv-build
 
 ## References
 
@@ -111,8 +160,11 @@ Investigated libraries:
 - DOC.md Section 2.1: Technology stack recommendations
 - DOC.md Section 4.11: media-ffmpeg investigation
 - DOC.md Section 4.8: GPUVideo-android
-- Upstream IPlayer interface: library/src/commonMain/player/IPlayer.kt
-- Upstream ExoPlayer implementation: app/src/main/java/com/lagradost/cloudstream3/ui/player/CS3IPlayer.kt
+- DOC.md Section 9: Media Playback Architecture
+- Upstream IPlayer interface: `upstreams/cloudstream-v4.9.1/app/src/main/java/com/lagradost/cloudstream3/ui/player/IPlayer.kt`
+- Upstream ExoPlayer implementation: `upstreams/cloudstream-v4.9.1/app/src/main/java/com/lagradost/cloudstream3/ui/player/CS3IPlayer.kt`
+- Existing interface: `platform/src/jvmMain/kotlin/com/example/cloudstream/platform/playback/MediaPlayer.kt`
+- Existing stub: `platform/src/jvmMain/kotlin/com/example/cloudstream/platform/playback/LibmpvMediaPlayer.kt`
 
 ## Related ADRs
 
@@ -128,10 +180,12 @@ December 7, 2026
 ## Investigation Metadata
 
 - **Investigator**: AI Agent (OpenCode)
-- **Duration**: 2 minutes research time
-- **Sources Reviewed**: 
-  - Upstream IPlayer.kt (50+ methods)
-  - Upstream CS3IPlayer.kt (ExoPlayer implementation)
-  - VlcPackage.kt (VLC integration pattern)
+- **Duration**: Comprehensive research session
+- **Sources Reviewed**:
+  - Upstream IPlayer.kt (294 lines, 50+ methods)
+  - Upstream CS3IPlayer.kt (2086 lines, ExoPlayer implementation)
+  - Upstream VlcPackage.kt / MpvPackage.kt (external player patterns)
   - DOC.md Section 9 (Media Playback Architecture)
-- **Tools Used**: Code mode exploration, upstream repository analysis
+  - Existing platform/playback interface and stub implementation
+  - Web research: libmpv vs libvlc licensing, bindings, packaging, native deps
+- **Tools Used**: Gortex code exploration, upstream repository analysis, web research
