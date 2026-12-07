@@ -112,27 +112,48 @@ class VLCAdapter : MediaPlayer {
     }
 }
 
+enum class PlaybackBackend {
+    LIBMPV,
+    VLC
+}
+
 /**
  * MediaPlayer factory that selects appropriate backend.
  */
 object MediaPlayerFactory {
-    
+
+    fun selectBackend(url: String): PlaybackBackend {
+        return if (isDrmUrl(url)) PlaybackBackend.VLC else PlaybackBackend.LIBMPV
+    }
+
     /**
      * Create player for given URL.
      * Chooses libmpv (primary) or VLC (DRM fallback).
      */
     fun createForUrl(url: String): MediaPlayer {
-        return if (VLCAdapter::class.java.isAssignableFrom(LibmpvMediaPlayer::class.java) && 
-               isDRMContent(url)) {
-            VLCAdapter()
-        } else {
-            LibmpvMediaPlayer()
+        return createForUrl(
+            url = url,
+            libmpv = { LibmpvMediaPlayer() },
+            vlc = { VLCAdapter() }
+        )
+    }
+
+    internal fun createForUrl(
+        url: String,
+        libmpv: () -> MediaPlayer,
+        vlc: () -> MediaPlayer
+    ): MediaPlayer {
+        return when (selectBackend(url)) {
+            PlaybackBackend.VLC -> vlc()
+            PlaybackBackend.LIBMPV -> libmpv()
         }
     }
-    
-    private fun isDRMContent(url: String): Boolean {
-        return url.contains("widevine", ignoreCase = true) ||
-               url.contains("playready", ignoreCase = true) ||
-               url.contains("fairplay", ignoreCase = true)
+
+    fun isDrmUrl(url: String): Boolean {
+        val normalized = url.lowercase()
+        return normalized.contains("widevine") ||
+            normalized.contains("playready") ||
+            normalized.contains("fairplay") ||
+            normalized.contains(".mpd") && normalized.contains("drm")
     }
 }

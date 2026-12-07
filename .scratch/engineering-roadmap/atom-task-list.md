@@ -107,7 +107,8 @@ Following the specification in DOC.md sections 13-20.
 ### Task 2.2: Define platform service contracts
 - [x] Define FileSystemAdapter interface (platform filesystem adapter)
 - [x] Define NotificationAdapter interface (platform notifications)
-- [ ] Define MediaPlayerController interface (unify VLC/libmpv behind stable contract)
+- [x] Define MediaPlayerController interface (stable `MediaPlayer` contract; VLC/libmpv adapters implement it)
+- [x] Unify playback backend selection (`MediaPlayerFactory.selectBackend/createForUrl` + tests)
 - [x] Define Preferences/Storage interface (minimal `WatchHistoryStorage` contract in shared)
 
 ### Task 2.3: Implement filesystem services
@@ -464,8 +465,8 @@ Following the specification in DOC.md sections 13-20.
 ## Immediate Next Steps (Atomic Tasks)
 
 1. **Phase 1.9** - Add reproducible-build verification notes/check (`./gradlew help --configuration-cache`/build consistency) and decide on `gradlew.bat`.
-2. **Phase 2.2** - Define a stable `MediaPlayerController`/player contract that unifies `VLCAdapter` and `LibmpvMediaPlayer` (small interface cleanup + tests).
-3. **Phase 2.4** - Generalize persisted storage into a small settings/preferences store (reuse `DesktopPaths` + JSON storage pattern).
-4. **Phase 3.1** - Add real library/plugin-API source module content (upstream-compatible API surface) instead of placeholder-only library.
-5. **Phase 5.1/5.7** - Add minimal desktop navigation shell (Home/Continue Watching/Settings placeholders) so new features have a place to land.
-6. **Phase 6.4** - Wire playback adapter selection + source-selection contract (no native packaging claims without verification).
+2. **Phase 2.4** - Generalize persisted storage into a small settings/preferences store (reuse `DesktopPaths` + JSON storage pattern).
+3. **Phase 3.1** - Add real library/plugin-API source module content (upstream-compatible API surface) instead of placeholder-only library.
+4. **Phase 5.1/5.7** - Add minimal desktop navigation shell (Home/Continue Watching/Settings placeholders) so new features have a place to land.
+5. **Phase 6.4** - Wire playback adapter selection + source-selection contract (no native packaging claims without verification).
+6. **Phase 6.2/6.3** - Create a minimal playback proof-of-concept path behind the factory (only when native libmpv/vlc libs are available).
