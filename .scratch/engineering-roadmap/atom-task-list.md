@@ -210,8 +210,9 @@ Following the specification in DOC.md sections 13-20.
 ### Task 3.8: Document unsupported APIs
 - [x] Record known Android-only/runtime gaps from investigation (Context/Resources/PathClassLoader DEX/WebViewResolver JVM stub; see ADR-0012 + `docs/plugin-runtime-investigation.md`)
 - [x] Record real extension validation incompatibilities (`docs/real-extension-validation.md`: DEX `.cs3` not JVM-loadable; published `.jar` missing manifest; extractor drift)
-- [ ] Document replacement strategies for Android-compat runtime (BLOCKED: runtime implementation + real artifacts)
-- [ ] Create compatibility matrix (BLOCKED: real artifacts/runtime strategy)
+- [x] Investigate Android deps in official real extensions (Dailymotion/InternetArchive/Invidious/Twitch/Youtube): `requiresResources=false`, BasePlugin-only, no Android/Context/SharedPreferences/WebView refs found in jar or dex strings; Dailymotion+InternetArchive executed on desktop JVM without Android. (`docs/android-compat-investigation.md`)
+- [ ] Document replacement strategies for Android-compat runtime (BLOCKED: only needed if/when Android-dependent plugins are targeted)
+- [ ] Create compatibility matrix (BLOCKED: broader real-artifact/runtime strategy)
 
 ---
 
