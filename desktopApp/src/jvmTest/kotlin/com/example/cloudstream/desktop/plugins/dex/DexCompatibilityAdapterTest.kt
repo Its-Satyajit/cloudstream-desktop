@@ -1,7 +1,7 @@
 package com.example.cloudstream.desktop.plugins.dex
 
-import com.example.cloudstream.desktop.plugins.JvmPluginLoader
-import com.example.cloudstream.desktop.plugins.PluginLoadResult
+import com.example.cloudstream.worker.runtime.JvmPluginLoader
+import com.example.cloudstream.worker.runtime.PluginLoadResult
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir

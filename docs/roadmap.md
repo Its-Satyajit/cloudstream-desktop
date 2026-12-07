@@ -23,10 +23,15 @@ Run gated real-artifact adapter validation in controlled env (Dailymotion/Intern
 
 ## M3.3 status (experimental, process separation groundwork)
 
-- M3.3a (branch `experiment/plugin-worker-m33`): host/worker JVM process lifecycle skeleton implemented.
+- M3.3a (commit `281ff6d`): host/worker JVM process lifecycle skeleton implemented.
   - `:plugin-worker`: versioned length-prefixed JSON framing + protocol DTOs + `WorkerMain`/`WorkerApp` entry point/dispatcher.
   - `desktopApp`: host-owned `WorkerProcessManager` (explicit java command, `ProcessBuilder` argv, stdin/stdout IPC, concurrent stderr drain, handshake, state machine, timeouts, termination escalation, cleanup).
-- Proven by real-process tests: separate JVM launch, HELLO/HELLO_OK handshake, protocol version validation, structured NOT_IMPLEMENTED/ERROR responses, crash/timeout detection, graceful shutdown timeout escalation, no leaked process after close.
+- M3.3b (this branch head): controlled JVM plugin execution inside worker.
+  - Reused existing `JvmPluginLoader` by moving it to `:plugin-worker` (`worker.runtime`) (no duplication, no desktopApp dependency from worker).
+  - Host stages controlled local fixture JAR (canonical/regular/no-symlink/size/SHA-256) and launches worker with explicit `--fixture-root`.
+  - Worker loads fixture, registers provider, executes real `SEARCH` in worker PID, returns actual results over IPC; invalid path/symlink/init failures reported; shutdown cleans plugin resources.
+  - Stdout protected (System.out redirected to stderr in worker main) so plugin/log output cannot corrupt protocol.
+- Proven by real-process tests: separate JVM launch, HELLO/HELLO_OK handshake, protocol version validation, structured errors, crash/timeout detection, graceful shutdown timeout escalation, no leaked process after close, controlled fixture load + provider metadata + real search result crossing IPC + worker-PID execution proof.
 - **Classification:** process separation is implemented; **security isolation/sandboxing is not implemented**.
-- Not implemented: real extension loading/provider execution over IPC, DEX conversion in worker, OS sandbox (bubblewrap/landlock/seccomp/AppContainer), remote install/auto-execution, WebView, Android-compat shims.
+- Not implemented: genuine mid-operation cancellation (synchronous model), DEX conversion in worker, OS sandbox (bubblewrap/landlock/seccomp/AppContainer), remote install/auto-execution, WebView, Android-compat shims, untrusted extension execution.
 - Still blocked before untrusted/community execution: OS sandboxed worker, host-mediated capability policy, signed/verified artifact flow, broader corpus execution, WebView/Android-resource/multidex cases, production opt-in UX/policy, no remote auto-install.

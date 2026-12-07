@@ -53,7 +53,7 @@ class WorkerProcessManagerTest {
     @Test
     fun `sends request and receives structured not implemented error`() {
         val mgr = started("normal")
-        val resp = mgr.sendRequest(WorkerFrame(requestId = "r1", type = WorkerMessageType.LIST_PROVIDERS))
+        val resp = mgr.sendRequest(WorkerFrame(requestId = "r1", type = WorkerMessageType.GET_MAIN_PAGE))
         assertEquals(WorkerMessageType.ERROR, resp.type)
         assertEquals("r1", resp.requestId)
         val err = json.decodeFromJsonElement<ErrorPayload>(resp.payload!!)

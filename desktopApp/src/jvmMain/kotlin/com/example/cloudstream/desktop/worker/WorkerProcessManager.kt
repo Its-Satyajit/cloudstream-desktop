@@ -64,6 +64,33 @@ class WorkerProcessException(message: String, cause: Throwable? = null) : Runtim
 
 class WorkerProtocolException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
+class WorkerCallException(
+    val operation: String,
+    val code: String,
+    override val message: String,
+    val fatal: Boolean = false,
+) : RuntimeException("$operation failed [$code]: $message")
+
+data class ProviderDescriptor(
+    val name: String,
+    val mainUrl: String?,
+    val lang: String?,
+)
+
+data class ExtensionLoadedResult(
+    val pluginClassName: String,
+    val manifestName: String?,
+    val manifestVersion: Int?,
+    val providers: List<ProviderDescriptor>,
+)
+
+data class SearchResult(
+    val name: String,
+    val url: String,
+    val apiName: String?,
+    val type: String?,
+)
+
 /**
  * Host-side process manager for the M3.3 plugin worker.
  *
@@ -205,6 +232,84 @@ class WorkerProcessManager(
     }
 
     fun isAlive(): Boolean = process?.isAlive == true
+
+    @Synchronized
+    fun loadExtension(artifactPath: String, requestTimeout: Duration = Duration.ofSeconds(30)): ExtensionLoadedResult {
+        ensureRunning()
+        val reqId = newRequestId("load")
+        val response = sendRequest(
+            WorkerFrame(
+                requestId = reqId,
+                type = WorkerMessageType.LOAD_EXTENSION,
+                payload = json.encodeToJsonElement(com.example.cloudstream.worker.LoadExtensionPayload(pluginPath = artifactPath))
+            ),
+            timeout = requestTimeout
+        )
+        return when (response.type) {
+            WorkerMessageType.EXTENSION_LOADED -> {
+                val payload = response.payload?.let { json.decodeFromJsonElement<com.example.cloudstream.worker.ExtensionLoadedPayload>(it) }
+                    ?: throw WorkerProtocolException("EXTENSION_LOADED missing payload")
+                ExtensionLoadedResult(
+                    pluginClassName = payload.pluginClassName,
+                    manifestName = payload.manifestName,
+                    manifestVersion = payload.manifestVersion,
+                    providers = payload.providers.map { ProviderDescriptor(it.name, it.mainUrl, it.lang) }
+                )
+            }
+            WorkerMessageType.ERROR -> throw workerError("loadExtension", response)
+            else -> throw WorkerProtocolException("Unexpected response to LOAD_EXTENSION: ${response.type}")
+        }
+    }
+
+    @Synchronized
+    fun listProviders(requestTimeout: Duration = Duration.ofSeconds(10)): List<ProviderDescriptor> {
+        ensureRunning()
+        val response = sendRequest(
+            WorkerFrame(requestId = newRequestId("providers"), type = WorkerMessageType.LIST_PROVIDERS),
+            timeout = requestTimeout
+        )
+        return when (response.type) {
+            WorkerMessageType.PROVIDERS -> {
+                val payload = response.payload?.let { json.decodeFromJsonElement<com.example.cloudstream.worker.ProvidersPayload>(it) }
+                    ?: throw WorkerProtocolException("PROVIDERS missing payload")
+                payload.providers.map { ProviderDescriptor(it.name, it.mainUrl, it.lang) }
+            }
+            WorkerMessageType.ERROR -> throw workerError("listProviders", response)
+            else -> throw WorkerProtocolException("Unexpected response to LIST_PROVIDERS: ${response.type}")
+        }
+    }
+
+    @Synchronized
+    fun search(query: String, providerName: String? = null, page: Int = 1, requestTimeout: Duration = Duration.ofSeconds(30)): List<SearchResult> {
+        ensureRunning()
+        val response = sendRequest(
+            WorkerFrame(
+                requestId = newRequestId("search"),
+                type = WorkerMessageType.SEARCH,
+                payload = json.encodeToJsonElement(com.example.cloudstream.worker.SearchPayload(query = query, providerName = providerName, page = page))
+            ),
+            timeout = requestTimeout
+        )
+        return when (response.type) {
+            WorkerMessageType.SEARCH_RESULTS -> {
+                val payload = response.payload?.let { json.decodeFromJsonElement<com.example.cloudstream.worker.SearchResultsPayload>(it) }
+                    ?: throw WorkerProtocolException("SEARCH_RESULTS missing payload")
+                payload.items.map { SearchResult(name = it.name, url = it.url, apiName = it.apiName, type = it.type) }
+            }
+            WorkerMessageType.ERROR -> throw workerError("search", response)
+            else -> throw WorkerProtocolException("Unexpected response to SEARCH: ${response.type}")
+        }
+    }
+
+    private fun workerError(operation: String, frame: WorkerFrame): WorkerCallException {
+        val err = frame.payload?.let { runCatching { json.decodeFromJsonElement<ErrorPayload>(it) }.getOrNull() }
+        return WorkerCallException(
+            operation = operation,
+            code = err?.code ?: "UNKNOWN_ERROR",
+            message = err?.message ?: "Worker returned ERROR without payload",
+            fatal = err?.fatal ?: false
+        )
+    }
 
     override fun close() {
         runCatching { shutdown() }

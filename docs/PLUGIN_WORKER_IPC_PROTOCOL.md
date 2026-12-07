@@ -160,3 +160,14 @@ Repeated shutdown calls by host are safe (idempotent at manager level).
 - Max frame size bounds memory use for a single frame.
 - Worker must not execute untrusted extensions in M3.3a.
 - Host must treat worker crashes/timeouts/malformed frames as failure and clean up process.
+
+## M3.3b update
+
+- `LOAD_EXTENSION` is implemented for **controlled test-fixture mode only** when worker is launched with explicit `--fixture-root=<canonical-dir>`.
+  - Host stages artifact to a dedicated temp dir and sends absolute staged path.
+  - Worker rejects outside-root, symlink, non-jar, missing/oversized, or disabled (no fixture root) requests with structured `ERROR`.
+- `LIST_PROVIDERS` returns `PROVIDERS` payload (`ProvidersPayload { providers: ProviderInfo[] }`).
+- `SEARCH` executes real provider search in worker and returns `SEARCH_RESULTS`.
+- `GET_MAIN_PAGE`, `LOAD_DETAILS`, `LOAD_LINKS` remain `NOT_IMPLEMENTED`.
+- `CANCEL` is declared but returns `NOT_IMPLEMENTED` in M3.3b because worker request handling is synchronous (no concurrent dispatcher to process cancel mid-operation).
+- Error codes seen in M3.3b include: `EXTENSION_LOAD_DISABLED`, `INVALID_ARTIFACT`, `CLASS_LOADING_FAILURE`, `PLUGIN_LOAD_FAILURE`, `PROVIDER_NOT_FOUND`, `PROVIDER_OPERATION_FAILURE`, plus existing protocol errors.

@@ -70,6 +70,11 @@ data class ProviderInfo(
 )
 
 @Serializable
+data class ProvidersPayload(
+    val providers: List<ProviderInfo> = emptyList()
+)
+
+@Serializable
 data class SearchPayload(val query: String, val providerName: String? = null, val page: Int = 1)
 
 @Serializable

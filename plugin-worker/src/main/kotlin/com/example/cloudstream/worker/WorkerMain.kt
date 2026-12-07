@@ -1,11 +1,19 @@
 package com.example.cloudstream.worker
 
+import com.example.cloudstream.worker.runtime.JvmPluginLoader
+import com.example.cloudstream.worker.runtime.LoadedPlugin
+import com.example.cloudstream.worker.runtime.PluginLoadResult
+import com.lagradost.cloudstream3.APIHolder
+import com.lagradost.cloudstream3.MainAPI
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -14,12 +22,26 @@ import java.util.concurrent.atomic.AtomicReference
  * Protocol: length-prefixed JSON frames over stdin/stdout.
  * All diagnostic logs go to stderr. stdout is protocol-only.
  */
-fun main() {
+fun main(args: Array<String>) {
+    // Reserve real stdout for protocol frames only. Redirect System.out to stderr so
+    // plugin/library println() calls cannot corrupt the IPC stream.
+    val protocolOut = System.out
+    runCatching { System.setOut(java.io.PrintStream(System.err, true, Charsets.UTF_8)) }
+
+    val fixtureRoot = args.asList().windowed(2, 2, partialWindows = false)
+        .firstOrNull { it[0] == "--fixture-root" }?.get(1)
+        ?.let { File(it) }
+    // also support --fixture-root=path
+    val fixtureRoot2 = fixtureRoot ?: args.firstOrNull { it.startsWith("--fixture-root=") }
+        ?.substringAfter("=")
+        ?.let { File(it) }
+
     val app = WorkerApp(
         input = System.`in`,
-        output = System.out,
+        output = protocolOut,
         err = System.err,
         json = WorkerJson.instance,
+        fixtureRoot = fixtureRoot2,
     )
     val code = app.run()
     if (code != 0) kotlin.system.exitProcess(code)
@@ -42,8 +64,13 @@ class WorkerApp(
     private val err: Appendable = System.err,
     private val json: Json = WorkerJson.instance,
     private val framing: WorkerFraming = WorkerFraming(json),
+    /** When non-null, LOAD_EXTENSION is allowed only for regular files under this canonical root. Test harness only. */
+    private val fixtureRoot: File? = null,
+    private val loader: JvmPluginLoader = JvmPluginLoader(json = Json { ignoreUnknownKeys = true }),
 ) {
     private val stateRef = AtomicReference(WorkerState.NOT_STARTED)
+    private val loadedPlugins = mutableListOf<LoadedPlugin>()
+    private val providersByName = linkedMapOf<String, MainAPI>()
 
     val state: WorkerState get() = stateRef.get()
 
@@ -80,6 +107,7 @@ class WorkerApp(
                     return 2
                 } ?: run {
                     log("worker: stdin closed")
+                    cleanupLoadedPlugins("stdin-closed")
                     stateRef.set(WorkerState.TERMINATED)
                     return 0
                 }
@@ -87,16 +115,19 @@ class WorkerApp(
                 val response = handleFrame(frame)
                 writeFrame(response)
                 if (response.type == WorkerMessageType.SHUTDOWN_OK) {
+                    cleanupLoadedPlugins("shutdown")
                     stateRef.set(WorkerState.TERMINATED)
                     return 0
                 }
                 if (response.type == WorkerMessageType.ERROR && response.payload?.let { isFatal(it) } == true) {
+                    cleanupLoadedPlugins("fatal-error")
                     stateRef.set(WorkerState.FAILED)
                     return 2
                 }
             }
         } catch (t: Throwable) {
             log("worker: fatal: ${t.message}")
+            runCatching { cleanupLoadedPlugins("fatal") }
             stateRef.set(WorkerState.FAILED)
             return 1
         }
@@ -110,7 +141,7 @@ class WorkerApp(
         if (frame.protocolVersion != WorkerProtocol.VERSION) {
             return errorFrame(frame.requestId, "INCOMPATIBLE_PROTOCOL", "Unsupported protocol version ${frame.protocolVersion}", fatal = true)
         }
-        val helloPayload = HelloPayload(workerVersion = "m3.3-dev", pid = ProcessHandle.current().pid())
+        val helloPayload = HelloPayload(workerVersion = "m3.3b-dev", pid = ProcessHandle.current().pid())
         return WorkerFrame(
             requestId = frame.requestId,
             type = WorkerMessageType.HELLO_OK,
@@ -128,20 +159,17 @@ class WorkerApp(
                 stateRef.set(WorkerState.STOPPING)
                 WorkerFrame(requestId = frame.requestId, type = WorkerMessageType.SHUTDOWN_OK, payload = null)
             }
-            WorkerMessageType.LOAD_EXTENSION,
-            WorkerMessageType.LIST_PROVIDERS,
-            WorkerMessageType.SEARCH,
+            WorkerMessageType.LOAD_EXTENSION -> handleLoadExtension(frame)
+            WorkerMessageType.LIST_PROVIDERS -> handleListProviders(frame)
+            WorkerMessageType.SEARCH -> handleSearch(frame)
             WorkerMessageType.GET_MAIN_PAGE,
             WorkerMessageType.LOAD_DETAILS,
-            WorkerMessageType.LOAD_LINKS,
+            WorkerMessageType.LOAD_LINKS -> {
+                errorFrame(frame.requestId, "NOT_IMPLEMENTED", "Operation ${frame.type} is not implemented in M3.3b worker", fatal = false)
+            }
             WorkerMessageType.CANCEL -> {
-                // M3.3a: lifecycle/protocol skeleton only. No extension loading or provider execution.
-                errorFrame(
-                    frame.requestId,
-                    "NOT_IMPLEMENTED",
-                    "Operation ${frame.type} is not implemented in M3.3a worker skeleton",
-                    fatal = false
-                )
+                // Synchronous one-in-flight model: cannot cancel an operation mid-execution.
+                errorFrame(frame.requestId, "NOT_IMPLEMENTED", "CANCEL is not supported in M3.3b synchronous worker model", fatal = false)
             }
             WorkerMessageType.HELLO_OK,
             WorkerMessageType.EXTENSION_LOADED,
@@ -155,6 +183,172 @@ class WorkerApp(
                 errorFrame(frame.requestId, "INVALID_REQUEST", "Unexpected request type from host: ${frame.type}", fatal = false)
             }
         }
+    }
+
+    private fun handleLoadExtension(frame: WorkerFrame): WorkerFrame {
+        val payload = decodePayload<LoadExtensionPayload>(frame) ?: return errorFrame(frame.requestId, "INVALID_REQUEST", "LOAD_EXTENSION payload missing/invalid", false)
+        val root = fixtureRoot
+            ?: return errorFrame(frame.requestId, "EXTENSION_LOAD_DISABLED", "Plugin loading is disabled (no fixture root configured)", false)
+
+        val artifact = try {
+            validateArtifactPath(payload.pluginPath, root)
+        } catch (t: IllegalArgumentException) {
+            log("worker: rejected artifact path: ${t.message}")
+            return errorFrame(frame.requestId, "INVALID_ARTIFACT", t.message ?: "Invalid artifact", false)
+        }
+
+        val started = System.currentTimeMillis()
+        log("worker: loading fixture artifact=${artifact.name} sha256=${sha256Hex(artifact)} pid=${ProcessHandle.current().pid()}")
+        val result = try {
+            loader.loadJar(artifact)
+        } catch (t: Throwable) {
+            log("worker: load exception: ${t.message}")
+            return errorFrame(frame.requestId, "CLASS_LOADING_FAILURE", "Plugin load threw: ${t.message}", false)
+        }
+
+        return when (result) {
+            is PluginLoadResult.Failure -> {
+                log("worker: load failed class=${result.className} error=${result.error}")
+                errorFrame(frame.requestId, "PLUGIN_LOAD_FAILURE", result.error, false)
+            }
+            is PluginLoadResult.Success -> {
+                val loaded = result.loaded
+                loadedPlugins += loaded
+                // Collect providers registered by this plugin (BasePlugin.registerMainAPI adds to APIHolder).
+                val registered = APIHolder.allProviders.filter { it.sourcePlugin == loaded.plugin.filename }
+                if (registered.isEmpty()) {
+                    // Fallback: no sourcePlugin tagging match; don't guess.
+                    log("worker: plugin loaded but no providers registered with sourcePlugin=${loaded.plugin.filename}")
+                }
+                registered.forEach { p -> providersByName[p.name] = p }
+                val providerInfos = registered.map { p ->
+                    ProviderInfo(name = p.name, mainUrl = p.mainUrl, lang = p.lang)
+                }
+                log("worker: loaded plugin class=${loaded.className} providers=${providerInfos.map { it.name }} durationMs=${System.currentTimeMillis() - started}")
+                WorkerFrame(
+                    requestId = frame.requestId,
+                    type = WorkerMessageType.EXTENSION_LOADED,
+                    payload = json.encodeToJsonElement(
+                        ExtensionLoadedPayload(
+                            pluginClassName = loaded.className,
+                            manifestName = loaded.manifestName,
+                            manifestVersion = loaded.manifestVersion,
+                            providers = providerInfos
+                        )
+                    )
+                )
+            }
+        }
+    }
+
+    private fun handleListProviders(frame: WorkerFrame): WorkerFrame {
+        val infos = providersByName.values.map { p -> ProviderInfo(name = p.name, mainUrl = p.mainUrl, lang = p.lang) }
+        return WorkerFrame(
+            requestId = frame.requestId,
+            type = WorkerMessageType.PROVIDERS,
+            payload = json.encodeToJsonElement(ProvidersPayload(infos))
+        )
+    }
+
+    private fun handleSearch(frame: WorkerFrame): WorkerFrame {
+        val payload = decodePayload<SearchPayload>(frame) ?: return errorFrame(frame.requestId, "INVALID_REQUEST", "SEARCH payload missing/invalid", false)
+        val provider = resolveProvider(payload.providerName)
+            ?: return errorFrame(frame.requestId, "PROVIDER_NOT_FOUND", "Provider not found: ${payload.providerName}", false)
+
+        val started = System.currentTimeMillis()
+        return try {
+            val items = runBlocking {
+                val list = provider.search(payload.query, payload.page)
+                list?.items.orEmpty()
+            }
+            val mapped = items.map { item ->
+                SearchResultItem(
+                    name = item.name,
+                    url = item.url,
+                    apiName = item.apiName,
+                    type = item.type?.name
+                )
+            }
+            log("worker: search provider=${provider.name} queryLen=${payload.query.length} page=${payload.page} results=${mapped.size} durationMs=${System.currentTimeMillis() - started} pid=${ProcessHandle.current().pid()}")
+            WorkerFrame(
+                requestId = frame.requestId,
+                type = WorkerMessageType.SEARCH_RESULTS,
+                payload = json.encodeToJsonElement(SearchResultsPayload(items = mapped))
+            )
+        } catch (t: Throwable) {
+            log("worker: search failed provider=${provider.name}: ${t.message}")
+            errorFrame(frame.requestId, "PROVIDER_OPERATION_FAILURE", "Search failed: ${t.message}", false)
+        }
+    }
+
+    private fun resolveProvider(name: String?): MainAPI? {
+        if (name != null) return providersByName[name]
+        return providersByName.values.firstOrNull()
+    }
+
+    private fun validateArtifactPath(path: String, root: File): File {
+        val rootCanonical = root.canonicalFile
+        val file = File(path)
+        if (!file.isAbsolute) throw IllegalArgumentException("Artifact path must be absolute")
+        val canonical = file.canonicalFile
+        val rootPath = rootCanonical.path
+        val filePath = canonical.path
+        if (filePath != rootPath && !filePath.startsWith(rootPath + File.separator)) {
+            throw IllegalArgumentException("Artifact path is outside allowed fixture root")
+        }
+        if (!canonical.exists() || !canonical.isFile) throw IllegalArgumentException("Artifact file does not exist: $filePath")
+        // Reject symlink escapes: canonical path already resolved; also reject if original is symlink.
+        if (isSymlink(file) || isSymlink(canonical)) throw IllegalArgumentException("Symlinked artifact paths are not allowed")
+        val ext = canonical.extension.lowercase()
+        if (ext != "jar") throw IllegalArgumentException("Only .jar fixture artifacts are allowed in M3.3b")
+        val size = canonical.length()
+        val max = 32L * 1024L * 1024L
+        if (size <= 0L || size > max) throw IllegalArgumentException("Artifact size out of bounds: $size")
+        return canonical
+    }
+
+    private fun isSymlink(file: File): Boolean {
+        return runCatching {
+            val p = file.toPath()
+            java.nio.file.Files.isSymbolicLink(p)
+        }.getOrDefault(false)
+    }
+
+    private fun sha256Hex(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun cleanupLoadedPlugins(reason: String) {
+        if (loadedPlugins.isEmpty()) return
+        log("worker: cleaning up ${loadedPlugins.size} loaded plugin(s) reason=$reason")
+        loadedPlugins.asReversed().forEach { loaded ->
+            val source = loaded.plugin.filename
+            runCatching { loaded.close() }
+            // Remove providers registered by this plugin from global holder to avoid leaks across tests/runs.
+            if (source != null) {
+                val toRemove = APIHolder.allProviders.filter { it.sourcePlugin == source }.toSet()
+                toRemove.forEach { p ->
+                    val keys = providersByName.entries.filter { it.value === p }.map { it.key }
+                    keys.forEach { providersByName.remove(it) }
+                }
+                APIHolder.allProviders.removeAll(toRemove)
+            }
+        }
+        loadedPlugins.clear()
+    }
+
+    private inline fun <reified T> decodePayload(frame: WorkerFrame): T? {
+        val p = frame.payload ?: return null
+        return runCatching { json.decodeFromJsonElement<T>(p) }.getOrNull()
     }
 
     private fun isFatal(payload: JsonElement): Boolean {

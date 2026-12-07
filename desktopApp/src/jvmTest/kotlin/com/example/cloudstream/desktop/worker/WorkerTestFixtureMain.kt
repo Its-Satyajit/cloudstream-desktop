@@ -131,7 +131,7 @@ fun main(args: Array<String>) {
         }
         "normal" -> {
             // Delegate to real worker app
-            com.example.cloudstream.worker.main()
+            com.example.cloudstream.worker.main(emptyArray())
             return
         }
         else -> {

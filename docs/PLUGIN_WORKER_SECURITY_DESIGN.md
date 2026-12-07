@@ -96,3 +96,21 @@ Classification:
 
 - **Process separation**: implemented in M3.3a skeleton.
 - **Security isolation/sandboxing**: not implemented.
+
+## M3.3b status (controlled execution, still no sandbox)
+
+Implemented (controlled test-fixture execution only):
+
+- Real JVM plugin fixture loaded and executed inside worker process over IPC.
+- Host stages fixture to temp dir (canonical/regular/no-symlink/size/SHA-256 checks); worker validates explicit fixture root.
+- Structured failures for invalid artifact/path/symlink/init failure/provider failure.
+- Worker redirects `System.out` to stderr to keep stdout protocol-only.
+
+Still not security isolation:
+
+- Worker runs as same OS user with normal filesystem/network/environment access unless externally restricted.
+- Fixture-root/path checks are input validation, not a sandbox.
+- No OS sandbox (bubblewrap/landlock/seccomp/AppContainer/job object).
+- No untrusted/community plugin execution path.
+- No DEX-in-worker execution.
+- No genuine cancellation for in-flight operations (synchronous dispatcher).

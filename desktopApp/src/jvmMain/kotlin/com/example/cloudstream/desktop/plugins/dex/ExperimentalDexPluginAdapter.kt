@@ -1,7 +1,7 @@
 package com.example.cloudstream.desktop.plugins.dex
 
-import com.example.cloudstream.desktop.plugins.JvmPluginLoader
-import com.example.cloudstream.desktop.plugins.PluginLoadResult
+import com.example.cloudstream.worker.runtime.JvmPluginLoader
+import com.example.cloudstream.worker.runtime.PluginLoadResult
 import java.io.File
 
 data class ExperimentalDexAdapterConfig(

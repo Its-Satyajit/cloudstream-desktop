@@ -161,3 +161,20 @@ Host-side:
 - Integrate DEX conversion execution into worker only after controlled pipeline is proven.
 - Add Linux sandbox launcher (bubblewrap) around worker process.
 - Add crash containment/restart policy and UI status reporting.
+
+## M3.3b update (controlled JVM plugin execution)
+
+Implemented on top of M3.3a:
+
+- Moved reusable JVM loader classes (`JvmPluginLoader`, `LoadedPlugin`, `PluginLoadResult`, `PluginManager`) to `:plugin-worker` (`com.example.cloudstream.worker.runtime`) to avoid duplication and keep worker independent of `:desktopApp`.
+- `WorkerMain` accepts explicit `--fixture-root` (test harness only) and redirects `System.out` to stderr to protect protocol stdout.
+- `WorkerApp` supports controlled `LOAD_EXTENSION` (fixture-root validated), `LIST_PROVIDERS`, and `SEARCH` (real provider execution in worker process). `GET_MAIN_PAGE`/`LOAD_DETAILS`/`LOAD_LINKS` remain `NOT_IMPLEMENTED`; `CANCEL` returns `NOT_IMPLEMENTED` in synchronous model.
+- Host adds typed `loadExtension`/`listProviders`/`search` methods and `WorkerArtifactStager` (canonical/regular/no-symlink/size/SHA-256 staging + cleanup).
+- Real-process tests prove fixture load, provider metadata, actual search results, worker-PID execution, invalid path/symlink rejection, init failure reporting, crash detection, shutdown cleanup, and temp cleanup.
+
+Still not implemented:
+
+- OS sandbox / security isolation.
+- Genuine mid-operation cancellation.
+- DEX conversion in worker.
+- Untrusted/community extension loading.

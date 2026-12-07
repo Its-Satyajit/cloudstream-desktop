@@ -41,7 +41,7 @@ class WorkerAppTest {
     fun unsupported_operation_returns_structured_error() {
         val clientToWorker = ByteArrayOutputStream()
         framing.write(clientToWorker, WorkerFrame(requestId = "h1", type = WorkerMessageType.HELLO))
-        framing.write(clientToWorker, WorkerFrame(requestId = "l1", type = WorkerMessageType.LIST_PROVIDERS))
+        framing.write(clientToWorker, WorkerFrame(requestId = "l1", type = WorkerMessageType.GET_MAIN_PAGE))
         framing.write(clientToWorker, WorkerFrame(requestId = "s1", type = WorkerMessageType.SHUTDOWN))
 
         val workerOut = ByteArrayOutputStream()
