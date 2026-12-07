@@ -1,0 +1,467 @@
+# Atomic Task Roadmap - CloudStream Desktop
+
+## Engineering Pipeline Overview
+
+Following the specification in DOC.md sections 13-20.
+
+---
+
+## Phase 0 — Clean project and upstream audit ✅ COMPLETE
+
+### Task 0.1: Create downstream repository
+- ✅ Repository initialized with basic structure
+
+### Task 0.2: Configure upstream remote
+- ✅ Upstream remote configured for cloudstream-v4.9.1
+
+### Task 0.3: Enumerate official organization repositories
+- ✅ Identified: cloudstream, NiceHttp, gradle, extensions, cs-repos, etc.
+
+### Task 0.4.1: Audit main CloudStream project
+- ✅ Inspected app/, library/, shared/, desktopApp/
+- ✅ Analyzed build configuration and dependencies
+
+### Task 0.4.2: Audit library and shared modules
+- ✅ Understood plugin API structure
+- ✅ Analyzed shared business logic and UI components
+
+### Task 0.4.3: Inspect desktopApp
+- ✅ Evaluated existing desktop starter implementation
+
+### Task 0.4.4: Audit Gradle tooling
+- ✅ Analyzed CloudStream gradle plugin
+
+### Task 0.4.5: Audit official extensions
+- ✅ Inspected extension repository structure
+
+### Task 0.4.6: Investigate supporting repositories
+- ✅ Reviewed NiceHttp, anime-db, media-ffmpeg, etc.
+
+### Task 0.4.7: Build dependency graph
+- ✅ Created dependency analysis
+
+### Task 0.4.8: Document Android dependencies
+- ✅ Classified dependencies by Groups A-D (see DOC.md 7.1)
+
+### Task 0.4.9: Document compatibility risks
+- ✅ Identified Android-specific dependencies to replace
+
+---
+
+## Phase 1 — Architecture and build foundation 🔄 IN PROGRESS
+
+### Task 1.1: Configure Gradle
+- [ ] Update `build.gradle.kts` for Gradle 9.6 compatibility
+- [ ] Configure version catalog in `gradle/libs.versions.toml`
+- [ ] Set up repository configuration in `settings.gradle.kts`
+- [ ] Configure Gradle wrapper properties
+
+### Task 1.2: Establish supported Kotlin and Compose versions
+- [ ] Finalize Kotlin version (currently 2.2.0)
+- [ ] Configure Compose Multiplatform version
+- [ ] Set up kotlinx.coroutines version
+- [ ] Validate Java 21 toolchain compatibility
+
+### Task 1.3: Integrate selected upstream modules
+- [ ] Configure library module (plugin API placeholder - needs source files)
+- [ ] Configure shared module (watch history models complete)
+- [ ] Configure platform module (adapters exist but not compiling)
+- [ ] Configure desktopApp module (entry point exists but not compiling)
+
+### Task 1.4: Create desktop application entry point
+- [ ] Verify Main.kt compiles correctly
+- [ ] Configure application plugin with main class
+- [ ] Set up Compose Multiplatform Desktop
+
+### Task 1.5: Configure Linux and Windows build targets
+- [ ] Enable JVM target for both platforms
+- [ ] Configure native library loading paths
+- [ ] Set up packaging scripts (AppImage, MSI/EXE)
+
+### Task 1.6: Establish dependency injection
+- [ ] Evaluate DI options (Koin, manual DI, or upstream patterns)
+- [ ] Document DI strategy in ADR
+
+### Task 1.7: Configure logging
+- [ ] Add logging abstraction layer
+- [ ] Configure console and file logging
+- [ ] Integrate with CloudStream logging patterns
+
+### Task 1.8: Create basic CI
+- [ ] Create GitHub Actions workflow
+- [ ] Configure Linux build verification
+- [ ] Configure Windows build verification
+
+### Task 1.9: Verify reproducible builds
+- [ ] Document build reproducibility requirements
+- [ ] Set up configuration caching
+
+---
+
+## Phase 2 — Platform abstraction 🔄 PENDING
+
+### Task 2.1: Inventory Android dependencies
+- [ ] Complete list of Android-specific APIs used
+- [ ] Identify platform-independent alternatives
+
+### Task 2.2: Define platform service contracts
+- [ ] Define FileSystemAdapter interface (IN PROGRESS)
+- [ ] Define NotificationAdapter interface (IN PROGRESS)
+- [ ] Define MediaPlayerController interface
+- [ ] Define Preferences/Storage interface
+
+### Task 2.3: Implement filesystem services
+- [ ] Implement Linux XDG directory support
+- [ ] Implement Windows application data paths
+- [ ] Create platform-agnostic filesystem API
+
+### Task 2.4: Implement preferences
+- [ ] Configure user preferences storage
+- [ ] Implement settings migration
+- [ ] Add preference change listeners
+
+### Task 2.5: Implement native dialogs
+- [ ] File selection dialogs
+- [ ] Native message boxes
+- [ ] Color/font pickers
+
+### Task 2.6: Implement notifications
+- [ ] Desktop notification integration
+- [ ] Notification action handling
+- [ ] Cross-platform notification API
+
+### Task 2.7: Implement application lifecycle
+- [ ] Main window management
+- [ ] System tray integration (Linux)
+- [ ] Window state persistence
+
+### Task 2.8: Implement download storage
+- [ ] User-selected download directories
+- [ ] Download progress tracking
+- [ ] Download cancellation support
+
+---
+
+## Phase 3 — Plugin runtime 🔄 PENDING
+
+### Task 3.1: Integrate official plugin API
+- [ ] Finalize library module content
+- [ ] Ensure JVM compatibility
+- [ ] Add ABI compatibility checks
+
+### Task 3.2: Investigate extension packaging
+- [ ] Analyze extension JAR format
+- [ ] Determine plugin metadata handling
+- [ ] Document packaging requirements
+
+### Task 3.3: Implement plugin discovery
+- [ ] Integrate cs-repos for plugin lists
+- [ ] Parse repository manifests
+- [ ] Cache repository data
+
+### Task 3.4: Implement plugin loading
+- [ ] Design classloader isolation
+- [ ] Implement plugin JAR loading
+- [ ] Handle dependency resolution
+
+### Task 3.5: Implement lifecycle handling
+- [ ] Plugin initialization sequence
+- [ ] Plugin shutdown/cleanup
+- [ ] Error isolation per plugin
+
+### Task 3.6: Implement error reporting
+- [ ] Plugin load failure handling
+- [ ] Runtime error reporting
+- [ ] User-facing error messages
+
+### Task 3.7: Test official extensions
+- [ ] Select representative JVM-compatible plugins
+- [ ] Test provider implementations
+- [ ] Verify extraction functionality
+
+### Task 3.8: Document unsupported APIs
+- [ ] List Android-only dependencies
+- [ ] Document replacement strategies
+- [ ] Create compatibility matrix
+
+---
+
+## Phase 4 — Core application functionality 🔄 PENDING
+
+### Task 4.1: Content discovery
+- [ ] Implement extension loading for content
+- [ ] Create content provider interface
+- [ ] Support multiple providers per source
+
+### Task 4.2: Provider search
+- [ ] Implement search across providers
+- [ ] Add search result aggregation
+- [ ] Support fuzzy matching
+
+### Task 4.3: Content details
+- [ ] Retrieve and display content metadata
+- [ ] Parse episode lists
+- [ ] Handle season/episode organization
+
+### Task 4.4: Episode retrieval
+- [ ] Extract episode data from providers
+- [ ] Implement video source extraction
+- [ ] Support multiple quality options
+
+### Task 4.5: Source extraction
+- [ ] Implement HTTP stream extraction
+- [ ] Handle authentication flows
+- [ ] Support token-based access
+
+### Task 4.6: Bookmarks
+- [ ] Implement bookmark data model
+- [ ] Create bookmark repository
+- [ ] Add bookmark management UI
+
+### Task 4.7: History
+- [ ] Implement watch history tracking
+- [ ] Create history repository
+- [ ] Add history management UI
+
+### Task 4.8: Repository management
+- [ ] Manage extension repositories
+- [ ] Handle repository updates
+- [ ] Support custom repository URLs
+
+### Task 4.9: Settings persistence
+- [ ] Store user preferences
+- [ ] Handle settings migration
+- [ ] Support settings import/export
+
+---
+
+## Phase 5 — Desktop user interface 🔄 PENDING
+
+### Task 5.1: Main navigation
+- [ ] Design navigation structure
+- [ ] Implement main window layout
+- [ ] Add navigation drawer/sidebar
+
+### Task 5.2: Home screen
+- [ ] Implement home content display
+- [ ] Support personalized recommendations
+- [ ] Add section headers
+
+### Task 5.3: Search screen
+- [ ] Implement search input
+- [ ] Display search results
+- [ ] Support search history
+
+### Task 5.4: Content details
+- [ ] Display metadata (poster, synopsis, etc.)
+- [ ] Show episode list
+- [ ] Add action buttons
+
+### Task 5.5: Extension management
+- [ ] List installed extensions
+- [ ] Show extension details
+- [ ] Handle extension enable/disable
+
+### Task 5.6: Downloads screen
+- [ ] Display active downloads
+- [ ] Show download history
+- [ ] Handle download cancellation
+
+### Task 5.7: History and bookmarks
+- [ ] Create history list view
+- [ ] Create bookmarks list view
+- [ ] Add clearing functionality
+
+### Task 5.8: Settings
+- [ ] Implement settings screen
+- [ ] Group related settings
+- [ ] Add live preview where applicable
+
+### Task 5.9: Responsive desktop layouts
+- [ ] Handle window resizing
+- [ ] Optimize for different aspect ratios
+- [ ] Support multi-window
+
+### Task 5.10: Keyboard shortcuts
+- [ ] Implement common shortcuts
+- [ ] Add shortcut customization
+- [ ] Support accessibility navigation
+
+---
+
+## Phase 6 — Media playback 🔄 PENDING
+
+### Task 6.1: Compare libmpv and VLC
+- [ ] Evaluate libmpv JNI bindings
+- [ ] Evaluate VLC/libvlc Java bindings
+- [ ] Document pros/cons for each
+- [ ] Create decision record (ADR-0006)
+
+### Task 6.2: Build a Linux proof of concept
+- [ ] Implement libmpv loading on Linux
+- [ ] Test basic playback
+- [ ] Verify subtitle support
+- [ ] Package native dependencies
+
+### Task 6.3: Build a Windows proof of concept
+- [ ] Implement libmpv loading on Windows
+- [ ] Test basic playback
+- [ ] Verify native library paths
+- [ ] Package with application
+
+### Task 6.4: Define player adapter
+- [ ] Create MediaPlayerController interface
+- [ ] Define playback state contract
+- [ ] Implement event callbacks
+
+### Task 6.5: Integrate source selection
+- [ ] Map extracted sources to player
+- [ ] Handle different stream formats
+- [ ] Support authentication tokens
+
+### Task 6.6: Integrate subtitles
+- [ ] Load subtitle tracks
+- [ ] Render subtitles in video
+- [ ] Handle subtitle formatting
+
+### Task 6.7: Integrate audio tracks
+- [ ] Detect available audio tracks
+- [ ] Switch between tracks
+- [ ] Display track information
+
+### Task 6.8: Add fullscreen
+- [ ] Implement fullscreen toggle
+- [ ] Handle window transition
+- [ ] Support fullscreen controls
+
+### Task 6.9: Add playback state persistence
+- [ ] Save playback position
+- [ ] Resume playback at position
+- [ ] Handle interrupted playback
+
+### Task 6.10: Test native packaging
+- [ ] Verify native libraries in package
+- [ ] Test playback on clean system
+- [ ] Document packaging requirements
+
+---
+
+## Phase 7 — Ecosystem integration and polish 🔄 PENDING
+
+### Task 7.1: Community repository management
+- [ ] Integrate community repository index
+- [ ] Handle repository validation
+- [ ] Support multiple repositories
+
+### Task 7.2: Extension update handling
+- [ ] Check for extension updates
+- [ ] Implement update installation
+- [ ] Handle update rollbacks
+
+### Task 7.3: Download management
+- [ ] Implement download queue
+- [ ] Add download throttling
+- [ ] Handle download resumption
+
+### Task 7.4: Tracking integrations
+- [ ] Integrate with MyAnimeList/Anilist
+- [ ] Implement watch progress sync
+- [ ] Handle tracking failures gracefully
+
+### Task 7.5: Error reporting
+- [ ] Implement crash reporting
+- [ ] Add error log viewer
+- [ ] Support error feedback submission
+
+### Task 7.6: Performance optimization
+- [ ] Profile application performance
+- [ ] Optimize slow operations
+- [ ] Implement caching strategies
+
+### Task 7.7: Accessibility
+- [ ] Add keyboard navigation
+- [ ] Support screen readers
+- [ ] Implement high contrast mode
+
+### Task 7.8: Settings migration
+- [ ] Handle settings version upgrades
+- [ ] Preserve user data
+- [ ] Support rollback scenarios
+
+### Task 7.9: Packaging
+- [ ] Create AppImage for Linux
+- [ ] Create MSI for Windows
+- [ ] Add auto-update mechanism
+
+### Task 7.10: Documentation
+- [ ] Update user documentation
+- [ ] Create developer docs
+- [ ] Add troubleshooting guide
+
+---
+
+## Phase 8 — Upstream synchronization and release 🔄 PENDING
+
+### Task 8.1: Automate upstream checks
+- [ ] Create upstream monitoring script
+- [ ] Set up change detection
+- [ ] Document sync procedure
+
+### Task 8.2: Establish synchronization workflows
+- [ ] Create sync branch strategy
+- [ ] Define merge/rebase policies
+- [ ] Document conflict resolution
+
+### Task 8.3: Add ABI compatibility checks
+- [ ] Configure ABI validation plugin
+- [ ] Add checks to CI pipeline
+- [ ] Document API compatibility rules
+
+### Task 8.4: Add extension regression tests
+- [ ] Create test plugin collection
+- [ ] Define test criteria
+- [ ] Integrate with CI
+
+### Task 8.5: Add Linux and Windows CI
+- [ ] Configure Windows runners
+- [ ] Set up cross-platform testing
+- [ ] Add build artifact storage
+
+### Task 8.6: Document release procedures
+- [ ] Create release checklist
+- [ ] Define versioning scheme
+- [ ] Document packaging process
+
+### Task 8.7: Audit licenses
+- [ ] Inventory third-party dependencies
+- [ ] Document license compliance
+- [ ] Create LICENSES.md
+
+### Task 8.8: Publish initial releases
+- [ ] Tag initial release
+- [ ] Create GitHub releases
+- [ ] Distribute test builds
+
+---
+
+## Current Status Summary
+
+| Phase | Status | Key Blockers |
+|-------|--------|--------------|
+| Phase 0 | ✅ Complete | None |
+| Phase 1 | 🔄 In Progress | Build config issues with platform/desktopApp modules |
+| Phase 2 | ⏸ Pending | Need working build |
+| Phase 3 | ⏸ Pending | Need plugin API |
+| Phase 4 | ⏸ Pending | Need core functionality |
+| Phase 5 | ⏸ Pending | Need UI framework |
+| Phase 6 | ⏸ Pending | Need playback backend |
+| Phase 7 | ⏸ Pending | Need working app |
+| Phase 8 | ⏸ Pending | Need stable releases |
+
+## Immediate Next Steps (Atomic Tasks)
+
+1. **Fix platform module compilation** - Source files exist in `src/jvmMain/kotlin/` but Gradle reports NO-SOURCE
+2. **Fix desktopApp module compilation** - Same issue as platform module
+3. **Add missing library module source files** - Need to create or copy plugin API definitions
+4. **Verify build with all modules** - Run full build and test suite
+5. **Create ADR for Kotlin/JVM project structure** - Document decision to use jvmMain instead of commonMain

@@ -4,7 +4,6 @@
 package com.example.cloudstream.desktop.ui
 
 import com.example.cloudstream.watchhistory.ResumeWatchingResult
-import com.example.cloudstream.watchhistory.WatchHistoryRepository
 import com.example.cloudstream.watchhistory.InMemoryWatchHistoryRepository
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +24,7 @@ data class WatchHistoryState(
  * Uses MVI pattern (Model-View-Intent) as per ADR-0003
  */
 class WatchHistoryViewModel(
-    private val repository: WatchHistoryRepository = InMemoryWatchHistoryRepository()
+    private val repository: InMemoryWatchHistoryRepository = InMemoryWatchHistoryRepository()
 ) {
     
     private val _state = MutableStateFlow(WatchHistoryState())
@@ -52,9 +51,10 @@ class WatchHistoryViewModel(
     /**
      * Intent: Delete an item from continue watching
      */
-    fun deleteItem(itemId: Int) {
-        // Launch coroutine to delete from repository
+    fun deleteItem(itemId: String) {
+        // TODO: Launch coroutine to delete from repository
         // repository.clearHistory(itemId)
+        _state.value = _state.value.copy(items = _state.value.items.filterNot { it.id == itemId })
     }
     
     /**

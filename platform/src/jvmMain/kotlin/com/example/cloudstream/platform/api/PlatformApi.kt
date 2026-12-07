@@ -6,18 +6,22 @@
 
 package com.example.cloudstream.platform.api
 
+import com.example.cloudstream.platform.filesystem.FileInfo
 import com.example.cloudstream.platform.filesystem.FileSystemAdapter
+import com.example.cloudstream.platform.filesystem.JavaFileAdapter
 import com.example.cloudstream.platform.notifications.NotificationAdapter
+import com.example.cloudstream.platform.notifications.NotificationAdapterFactory
 import com.example.cloudstream.platform.playback.MediaPlayer
+import com.example.cloudstream.platform.playback.MediaPlayerFactory
 
 /**
  * Main platform API entry point.
  * Provides access to all platform-specific functionality.
  */
 class PlatformApi(
-    val fileSystem: FileSystemAdapter = DefaultFileSystem.instance,
+    val fileSystem: FileSystemAdapter = JavaFileAdapter(),
     val notifications: NotificationAdapter = NotificationAdapterFactory.create(),
-    val mediaPlayer: MediaPlayer = DefaultMediaPlayer.create()
+    val mediaPlayer: MediaPlayer = MediaPlayerFactory.createForUrl("")
 ) {
     
     companion object {

@@ -10,6 +10,12 @@ gradle/wrapper/
 *.iws
 *.iml
 *.ipr
+.kotlin/
+
+# Local tool state
+.claude/
+.continue/
+.opencode/
 
 # OS
 .DS_Store

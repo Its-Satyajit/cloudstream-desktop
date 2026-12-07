@@ -6,7 +6,6 @@
 
 package com.example.cloudstream.platform.playback
 
-import kotlin.js.JsExport
 
 /**
  * Media playback adapter interface for cross-platform video playback.
@@ -16,7 +15,6 @@ import kotlin.js.JsExport
  * 
  * Implementation: libmpv-jni (primary), VLC/libvlc (fallback)
  */
-@JsExport
 interface MediaPlayer {
     
     /**

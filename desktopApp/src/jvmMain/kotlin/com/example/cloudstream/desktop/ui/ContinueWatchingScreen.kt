@@ -1,50 +1,64 @@
-// CloudStream Desktop - Continue Watching Screen
-// Compose Multiplatform UI implementation
-// Follows MVI pattern from ADR-0003
-
 package com.example.cloudstream.desktop.ui
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.cloudstream.watchhistory.ResumeWatchingResult
 
-/**
- * Continue Watching Screen
- * Desktop implementation following MVI pattern
- * 
- * Based on upstream logic from:
- * - AppContextUtils.addProgramsToContinueWatching()
- * - ResultFragment logic for watch progress
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContinueWatchingScreen(
     viewModel: WatchHistoryViewModel = remember { WatchHistoryViewModel() }
 ) {
     val state by viewModel.state.collectAsState()
-    
-    // Load continue watching items on composition
+
     LaunchedEffect(Unit) {
         viewModel.loadContinueWatching()
     }
-    
+
     Scaffold(
         topBar = {
-            SmallTopAppBar(
+            TopAppBar(
                 title = { Text("Continue Watching") },
                 navigationIcon = {
                     IconButton(onClick = { /* TODO: Navigate back */ }) {
                         Icon(
-                            imageVector = Icons.Default.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back"
                         )
                     }
@@ -60,61 +74,59 @@ fun ContinueWatchingScreen(
             )
         }
     ) { paddingValues ->
-        if (state.isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
+        when {
+            state.isLoading -> {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(paddingValues),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
             }
-        } else if (state.error != null) {
-            ErrorContent(
-                message = state.error ?: "Unknown error",
-                onRetry = { viewModel.loadContinueWatching() },
-                modifier = Modifier.padding(paddingValues)
-            )
-        } else if (state.items.isEmpty()) {
-            EmptyContent(
-                modifier = Modifier.padding(paddingValues)
-            )
-        } else {
-            ContinueWatchingList(
-                items = state.items,
-                onDelete = { itemId -> viewModel.deleteItem(itemId) },
-                modifier = Modifier.padding(paddingValues)
-            )
+
+            state.error != null -> {
+                ErrorContent(
+                    message = state.error ?: "Unknown error",
+                    onRetry = { viewModel.loadContinueWatching() },
+                    modifier = Modifier.padding(paddingValues)
+                )
+            }
+
+            state.items.isEmpty() -> {
+                EmptyContent(modifier = Modifier.padding(paddingValues))
+            }
+
+            else -> {
+                ContinueWatchingList(
+                    items = state.items,
+                    onDelete = { itemId -> viewModel.deleteItem(itemId) },
+                    modifier = Modifier.padding(paddingValues)
+                )
+            }
         }
     }
 }
 
-/**
- * List of continue watching items
- */
 @Composable
 private fun ContinueWatchingList(
     items: List<ResumeWatchingResult>,
-    onDelete: (Int) -> Unit,
+    onDelete: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
-        modifier = modifier,
+        modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(items, key = { it.id ?: it.hashCode() }) { item ->
+        items(items, key = { it.id }) { item ->
             ContinueWatchingItem(
                 item = item,
                 onClick = { /* TODO: Navigate to media */ },
-                onMore = { onDelete(item.id ?: 0) }
+                onMore = { onDelete(item.id) }
             )
         }
     }
 }
 
-/**
- * Individual continue watching item
- */
 @Composable
 private fun ContinueWatchingItem(
     item: ResumeWatchingResult,
@@ -122,20 +134,16 @@ private fun ContinueWatchingItem(
     onMore: () -> Unit
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         onClick = onClick
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Poster placeholder (will be replaced with actual image loading)
             Box(
-                modifier = Modifier
-                    .size(120.dp)
-                    .background(Color.LightGray),
+                modifier = Modifier.size(96.dp).background(Color.LightGray),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -144,43 +152,32 @@ private fun ContinueWatchingItem(
                     color = Color.Gray
                 )
             }
-            
-            // Content info
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
+
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = item.name,
+                    text = item.title,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 2
                 )
-                
-                Spacer(modifier = Modifier.height(4.dp))
-                
-                // Watch progress bar
-                val progress = item.watchPos?.getWatchProgress()?.let { it.coerceIn(0f, 1f) } ?: 0f
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val progress = (item.position.progress / 100f).coerceIn(0f, 1f)
                 LinearProgressIndicator(
-                    progress = progress,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp),
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().height(6.dp),
                     color = MaterialTheme.colorScheme.primary
                 )
-                
+
                 Spacer(modifier = Modifier.height(4.dp))
-                
-                // Episode/season info
+
                 Text(
-                    text = buildString {
-                        if (item.season != null) append("Season ${item.season} • ")
-                        if (item.episode != null) append("Episode ${item.episode}")
-                    }.takeIf { it.isNotBlank() } ?: "Unknown",
+                    text = "${item.position.progress}% watched • ${item.type.name.lowercase()}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            
-            // More options menu
+
             IconButton(onClick = onMore) {
                 Icon(
                     imageVector = Icons.Default.MoreVert,
@@ -191,15 +188,9 @@ private fun ContinueWatchingItem(
     }
 }
 
-/**
- * Empty state content
- */
 @Composable
 private fun EmptyContent(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
                 imageVector = Icons.Default.VideoLibrary,
@@ -207,12 +198,10 @@ private fun EmptyContent(modifier: Modifier = Modifier) {
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(64.dp)
             )
-            
             Spacer(modifier = Modifier.height(16.dp))
-            
             Text(
                 text = "No items in Continue Watching\n\nWatch something and items will appear here!",
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -220,39 +209,22 @@ private fun EmptyContent(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * Error state content
- */
 @Composable
 private fun ErrorContent(
     message: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = Icons.Default.Error,
-                contentDescription = "Error",
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(48.dp)
-            )
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 32.dp)
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center
             )
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            Button(onClick = onRetry) {
+            Spacer(modifier = Modifier.height(12.dp))
+            androidx.compose.material3.Button(onClick = onRetry) {
                 Text("Retry")
             }
         }

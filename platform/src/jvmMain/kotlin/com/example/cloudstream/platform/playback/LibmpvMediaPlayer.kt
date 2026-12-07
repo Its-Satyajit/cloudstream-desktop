@@ -36,7 +36,7 @@ class LibmpvMediaPlayer : MediaPlayer {
     private var currentSpeed = 1.0f
     private var currentUrl: String? = null
     
-    private val eventChannel = Channel<Boolean>(Channel.CONFLATE)
+    private val eventChannel = Channel<Boolean>(Channel.CONFLATED)
     
     init {
         initialize()
@@ -64,7 +64,7 @@ class LibmpvMediaPlayer : MediaPlayer {
         }
     }
     
-    override fun loadMedia(url: String, startTime: Long = 0L): Boolean {
+    override fun loadMedia(url: String, startTime: Long): Boolean {
         try {
             currentUrl = url
             
@@ -151,7 +151,7 @@ class LibmpvMediaPlayer : MediaPlayer {
     
     override fun isPlaying(): Boolean = isPlayingFlag.get()
     
-    override val state: PlaybackState
+    val state: PlaybackState
         get() = stateFlow.value
     
     override fun setVideoSurface(surface: Any) {
@@ -195,25 +195,25 @@ class LibmpvMediaPlayer : MediaPlayer {
         }
         
         when (eventTypeEnum) {
-            MpvEventType PLAYBACK_STATE_UPDATE -> {
+            MpvEventType.PLAYBACK_STATE_UPDATE -> {
                 val playing = isPlaying()
                 stateFlow.value = if (playing) PlaybackState.PLAYING else PlaybackState.PAUSED
             }
-            MpvEventType POSITION_UPDATE -> {
+            MpvEventType.POSITION_UPDATE -> {
                 // Update position from libmpv
                 val posStr = LibmpvJni.mpv_get_property_string(handle, "time-pos")
                 currentPosition = (posStr?.toDouble()?.toLong() ?: 0L) * 1000
             }
-            MpvEventType FILE_LOADED -> {
+            MpvEventType.FILE_LOADED -> {
                 val durationStr = LibmpvJni.mpv_get_property_string(handle, "duration")
                 currentDuration = (durationStr?.toDouble()?.toLong() ?: -1L) * 1000
                 stateFlow.value = PlaybackState.PLAYING
             }
-            MpvEventType END_FILE -> {
+            MpvEventType.END_FILE -> {
                 stateFlow.value = PlaybackState.ENDED
             }
-            MpvEventType FATAL_ERROR -> {
-                val error = LibmpvJni.mpv_error_string(LibmpvJni.mpv_event_data(eventAddr) ?: -1)
+            MpvEventType.FATAL_ERROR -> {
+                val error = LibmpvJni.mpv_error_string(-1)
                 stateFlow.value = PlaybackState.ERROR
                 notifyListeners(PlaybackEvent(PlaybackState.ERROR, currentPosition, currentDuration, error))
             }

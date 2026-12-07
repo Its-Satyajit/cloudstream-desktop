@@ -47,3 +47,31 @@ Issues use five canonical triage roles (needs-triage, needs-info, ready-for-agen
 ### Domain docs
 
 Single-context repository. Read `GLOSSARY.md` and `docs/adr/` when exploring. See `docs/agents/domain.md`.
+
+<!-- gortex:communities:start -->
+## Community Skills
+
+| Area | Description | Explore |
+|------|-------------|---------|
+| Platform Playback Notifylisteners | 44 symbols | `analyze(operation:"communities", id:"community-13")` |
+| Desktop Ui 1 Dirs | 29 symbols | `analyze(operation:"communities", id:"community-30")` |
+| Platform Playback Libmpvnative | 29 symbols | `analyze(operation:"communities", id:"community-24")` |
+| Platform Playback Mediaplayer | 27 symbols | `analyze(operation:"communities", id:"community-26")` |
+| Platform Playback Vlcadapter | 26 symbols | `analyze(operation:"communities", id:"community-28")` |
+| Example Cloudstream | 21 symbols | `analyze(operation:"communities", id:"community-0")` |
+| Cloudstream Watchhistory 1 Dirs Watchhistoryentry | 20 symbols | `analyze(operation:"communities", id:"community-35")` |
+| Platform Filesystem Filesystemadapter | 19 symbols | `analyze(operation:"communities", id:"community-5")` |
+| Desktop Ui 2 Dirs | 19 symbols | `analyze(operation:"communities", id:"community-33")` |
+| Platform Filesystem Javafileadapter | 17 symbols | `analyze(operation:"communities", id:"community-6")` |
+| Platform Playback Mpveventtype | 16 symbols | `analyze(operation:"communities", id:"community-25")` |
+| Platform Notifications 1 Dirs | 14 symbols | `analyze(operation:"communities", id:"community-9")` |
+| Platform Notifications Shownotificationwithaction | 11 symbols | `analyze(operation:"communities", id:"community-12")` |
+| Platform Notifications Notificationadapter | 11 symbols | `analyze(operation:"communities", id:"community-10")` |
+| Cloudstream Watchhistory 1 Dirs Savewatchprogress | 11 symbols | `analyze(operation:"communities", id:"community-32")` |
+| Platform Notifications Consolenotificationadapter | 11 symbols | `analyze(operation:"communities", id:"community-8")` |
+| Platform Api Fileservice | 10 symbols | `analyze(operation:"communities", id:"community-1")` |
+| Platform Api Showwithaction | 9 symbols | `analyze(operation:"communities", id:"community-3")` |
+| Cloudstream Watchhistory Watchhistoryrepository | 9 symbols | `analyze(operation:"communities", id:"community-31")` |
+| Platform Filesystem Fileinfo | 9 symbols | `analyze(operation:"communities", id:"community-7")` |
+
+<!-- gortex:communities:end -->

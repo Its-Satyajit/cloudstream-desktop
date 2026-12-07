@@ -6,7 +6,6 @@
 
 package com.example.cloudstream.platform.playback
 
-import kotlin.js.JsExport
 
 /**
  * VLC/libvlc-based media player fallback.
@@ -16,7 +15,6 @@ import kotlin.js.JsExport
  * 
  * License: GPL v2 (use only for fallback, ensure GPL compliance)
  */
-@JsExport
 class VLCAdapter : MediaPlayer {
     
     private var libvlcInstance: Long = 0
@@ -25,7 +23,7 @@ class VLCAdapter : MediaPlayer {
     private var currentDuration = -1L
     private var currentUrl: String? = null
     
-    private val listeners = mutableListOf<(PlaybackEvent) -> Unit>()
+    private val listeners = mutableListOf<PlaybackEventListener>()
     
     private fun initialize() {
         // TODO: Initialize libvlc via JNA
@@ -35,7 +33,7 @@ class VLCAdapter : MediaPlayer {
         // implementation("net.java.dev.jna:jna:5.13.0")
     }
     
-    override fun loadMedia(url: String, startTime: Long = 0L): Boolean {
+    override fun loadMedia(url: String, startTime: Long): Boolean {
         // Check if this is DRM content
         if (isDRMContent(url)) {
             return loadDRMVideo(url, startTime)
