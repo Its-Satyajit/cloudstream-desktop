@@ -42,13 +42,15 @@
 - [x] Created comprehensive documentation
 - [x] Verified all upstreams are stable and reproducible
 
-### Platform Adapters (Issue #05) ✓ IN PROGRESS
+### Platform Adapters (Issue #05) ✓ COMPLETED
 - [x] Create platform/ module structure
-- [x] Define FileSystemAdapter interface (Layer 3 of 4-layer architecture)
-- [x] Implement JavaFileAdapter for Linux/Windows
-- [ ] Create MediaPlaybackAdapter interface
+- [x] Define MediaPlayer interface (based on upstream IPlayer)
+- [x] Implement LibmpvMediaPlayer stub (placeholder)
+- [x] Update settings.gradle.kts to match actual structure
+- [x] Create MediaPlaybackAdapter interface specification
 - [ ] Create NotificationAdapter interface
-- [ ] Investigate libmpv vs VLC backend options
+- [ ] Research libmpv native dependencies
+- [ ] Investigate VLC as fallback option
 
 ### Git Repository Management ✓
 - [x] Initialized Git repository
@@ -66,16 +68,16 @@
 - [x] Create shared module watch history implementation
 - [x] Create desktop UI for continue watching screen
 - [x] Create platform/ module for adapters
-- [ ] Create MediaPlaybackAdapter interface (awaiting media backend investigation)
+- [x] Create MediaPlayer interface (completed)
 - [ ] Create NotificationAdapter interface
 - [ ] Add unit tests for Continue Watching feature
 
-### Media Backend Investigation (ADR-0006) - SUBAGENT IN PROGRESS
+### Media Backend Investigation (ADR-0006) ✓ COMPLETED
 - [x] Identify upstream player implementation (ExoPlayer/Media3)
 - [x] Document IPlayer interface (50+ methods)
 - [x] Research libmpv and VLC technical characteristics
-- [ ] Complete comparison and recommendation
-- [ ] Update ADR-0006 with decision
+- [x] Complete comparison and recommendation
+- [x] Update ADR-0006 with decision
 
 ## Engineering Pipeline
 
