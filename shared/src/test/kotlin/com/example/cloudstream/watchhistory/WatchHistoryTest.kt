@@ -245,7 +245,8 @@ class WatchHistoryTest {
             val resumeState = repository.loadResumeState()
             assertEquals(0, resumeState.size)
         }
-    
+    }
+
     @Test
     fun `test InMemoryWatchHistoryRepository delete item`() = runTest {
         val repository = InMemoryWatchHistoryRepository()
@@ -266,5 +267,52 @@ class WatchHistoryTest {
         val ids = repository.getAllResumeStateIds()
         assertEquals(setOf("id2"), ids)
     }
+
+    @Test
+    fun `test PersistedWatchHistoryRepository saves and reloads`() = runTest {
+        val storage = InMemoryWatchHistoryStorage()
+        val repository = PersistedWatchHistoryRepository(storage)
+
+        repository.saveWatchProgress(
+            id = "persist-1",
+            title = "Persisted Video",
+            position = PlaybackPosition(position = 120_000L, duration = 600_000L, timestamp = 5_000L),
+            thumbnailUrl = "https://example.com/p.jpg",
+            type = MediaType.ANIME
+        )
+
+        val reloaded = PersistedWatchHistoryRepository(storage)
+        val items = reloaded.loadResumeState()
+        assertEquals(1, items.size)
+        assertEquals("persist-1", items[0].id)
+        assertEquals("Persisted Video", items[0].title)
+        assertEquals(20, items[0].position.progress)
+        assertEquals(MediaType.ANIME, items[0].type)
+    }
+
+    @Test
+    fun `test PersistedWatchHistoryRepository delete and clear persist`() = runTest {
+        val storage = InMemoryWatchHistoryStorage()
+        val repository = PersistedWatchHistoryRepository(storage)
+
+        repository.saveWatchProgress("a", "A", PlaybackPosition(10_000, 100_000, 1))
+        repository.saveWatchProgress("b", "B", PlaybackPosition(20_000, 100_000, 2))
+        repository.deleteItem("a")
+
+        val afterDelete = PersistedWatchHistoryRepository(storage)
+        assertEquals(setOf("b"), afterDelete.getAllResumeStateIds())
+
+        afterDelete.clearHistory()
+        val afterClear = PersistedWatchHistoryRepository(storage)
+        assertEquals(0, afterClear.loadResumeState().size)
+    }
 }
+
+private class InMemoryWatchHistoryStorage : WatchHistoryStorage {
+    private var value: String? = null
+    override fun read(): String? = value
+    override fun write(content: String): Boolean {
+        value = content
+        return true
+    }
 }

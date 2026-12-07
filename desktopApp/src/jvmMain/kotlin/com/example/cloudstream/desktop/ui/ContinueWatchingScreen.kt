@@ -38,13 +38,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.cloudstream.watchhistory.InMemoryWatchHistoryRepository
 import com.example.cloudstream.watchhistory.ResumeWatchingResult
+import com.example.cloudstream.watchhistory.WatchHistoryRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContinueWatchingScreen(
-    viewModel: WatchHistoryViewModel = remember { WatchHistoryViewModel() }
+    repository: WatchHistoryRepository = InMemoryWatchHistoryRepository()
 ) {
+    val viewModel = remember(repository) { WatchHistoryViewModel(repository) }
     val state by viewModel.state.collectAsState()
 
     LaunchedEffect(Unit) {

@@ -88,9 +88,9 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Integrate with CloudStream logging patterns
 
 ### Task 1.8: Create basic CI
-- [ ] Create GitHub Actions workflow
-- [ ] Configure Linux build verification
-- [ ] Configure Windows build verification
+- [x] Create GitHub Actions workflow (`.github/workflows/ci.yml`)
+- [x] Configure Linux build verification
+- [x] Configure Windows build verification
 
 ### Task 1.9: Verify reproducible builds
 - [ ] Document build reproducibility requirements
@@ -105,18 +105,19 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Identify platform-independent alternatives
 
 ### Task 2.2: Define platform service contracts
-- [ ] Define FileSystemAdapter interface (IN PROGRESS)
-- [ ] Define NotificationAdapter interface (IN PROGRESS)
-- [ ] Define MediaPlayerController interface
-- [ ] Define Preferences/Storage interface
+- [x] Define FileSystemAdapter interface (platform filesystem adapter)
+- [x] Define NotificationAdapter interface (platform notifications)
+- [ ] Define MediaPlayerController interface (unify VLC/libmpv behind stable contract)
+- [x] Define Preferences/Storage interface (minimal `WatchHistoryStorage` contract in shared)
 
 ### Task 2.3: Implement filesystem services
-- [ ] Implement Linux XDG directory support
-- [ ] Implement Windows application data paths
-- [ ] Create platform-agnostic filesystem API
+- [x] Implement Linux XDG directory support (`DesktopPaths.appDataDir()`)
+- [x] Implement Windows application data paths (`DesktopPaths.appDataDir()`)
+- [x] Create platform-agnostic filesystem API (`FileSystemAdapter` + `JavaFileAdapter`)
 
 ### Task 2.4: Implement preferences
-- [ ] Configure user preferences storage
+- [x] Configure user preferences/storage path for desktop app data
+- [x] Persist watch history JSON to desktop app data dir (`FileWatchHistoryStorage`)
 - [ ] Implement settings migration
 - [ ] Add preference change listeners
 
@@ -220,9 +221,10 @@ Following the specification in DOC.md sections 13-20.
 
 ### Task 4.7: History
 - [x] Implement watch history tracking (PlaybackPosition/ResumeWatchingResult/WatchHistoryEntry)
-- [x] Create history repository (InMemoryWatchHistoryRepository + per-item delete/clear)
+- [x] Create history repository (`InMemoryWatchHistoryRepository` + `PersistedWatchHistoryRepository`, per-item delete/clear)
 - [x] Add history management UI (Continue Watching screen + ViewModel wired to repository)
-- [x] Add unit tests (shared watch history + desktopApp ViewModel)
+- [x] Persist watch history across app restarts (JSON file in desktop app data dir)
+- [x] Add unit tests (shared watch history + persisted repo + desktopApp ViewModel)
 
 ### Task 4.8: Repository management
 - [ ] Manage extension repositories
@@ -450,19 +452,20 @@ Following the specification in DOC.md sections 13-20.
 | Phase | Status | Key Blockers |
 |-------|--------|--------------|
 | Phase 0 | ✅ Complete | None |
-| Phase 1 | 🔄 In Progress | Build config issues with platform/desktopApp modules |
-| Phase 2 | ⏸ Pending | Need working build |
-| Phase 3 | ⏸ Pending | Need plugin API |
-| Phase 4 | ⏸ Pending | Need core functionality |
-| Phase 5 | ⏸ Pending | Need UI framework |
-| Phase 6 | ⏸ Pending | Need playback backend |
-| Phase 7 | ⏸ Pending | Need working app |
-| Phase 8 | ⏸ Pending | Need stable releases |
+| Phase 1 | 🔄 In Progress | CI done; reproducible-build checks / gradlew.bat still open |
+| Phase 2 | 🔄 In Progress | Filesystem + watch-history storage done; playback/notifications/lifecycle contracts still partial |
+| Phase 3 | ⏸ Pending | Need real plugin API module content / ABI checks |
+| Phase 4 | 🔄 In Progress | Continue Watching done; discovery/search/details/bookmarks still pending |
+| Phase 5 | ⏸ Pending | Need desktop navigation shell beyond single screen |
+| Phase 6 | 🔄 In Progress | VLC/libmpv adapter scaffolds exist; no verified end-to-end playback integration |
+| Phase 7 | ⏸ Pending | Needs working core app flows |
+| Phase 8 | ⏸ Pending | Needs stable releases |
 
 ## Immediate Next Steps (Atomic Tasks)
 
-1. **Fix platform module compilation** - Source files exist in `src/jvmMain/kotlin/` but Gradle reports NO-SOURCE
-2. **Fix desktopApp module compilation** - Same issue as platform module
-3. **Add missing library module source files** - Need to create or copy plugin API definitions
-4. **Verify build with all modules** - Run full build and test suite
-5. **Create ADR for Kotlin/JVM project structure** - Document decision to use jvmMain instead of commonMain
+1. **Phase 1.9** - Add reproducible-build verification notes/check (`./gradlew help --configuration-cache`/build consistency) and decide on `gradlew.bat`.
+2. **Phase 2.2** - Define a stable `MediaPlayerController`/player contract that unifies `VLCAdapter` and `LibmpvMediaPlayer` (small interface cleanup + tests).
+3. **Phase 2.4** - Generalize persisted storage into a small settings/preferences store (reuse `DesktopPaths` + JSON storage pattern).
+4. **Phase 3.1** - Add real library/plugin-API source module content (upstream-compatible API surface) instead of placeholder-only library.
+5. **Phase 5.1/5.7** - Add minimal desktop navigation shell (Home/Continue Watching/Settings placeholders) so new features have a place to land.
+6. **Phase 6.4** - Wire playback adapter selection + source-selection contract (no native packaging claims without verification).

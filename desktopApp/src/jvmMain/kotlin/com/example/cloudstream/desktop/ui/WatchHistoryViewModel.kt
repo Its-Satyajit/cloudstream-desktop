@@ -2,6 +2,7 @@ package com.example.cloudstream.desktop.ui
 
 import com.example.cloudstream.watchhistory.InMemoryWatchHistoryRepository
 import com.example.cloudstream.watchhistory.ResumeWatchingResult
+import com.example.cloudstream.watchhistory.WatchHistoryRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,7 +25,7 @@ data class WatchHistoryState(
  * Uses MVI-style state exposure (ADR-0003).
  */
 class WatchHistoryViewModel(
-    private val repository: InMemoryWatchHistoryRepository = InMemoryWatchHistoryRepository(),
+    private val repository: WatchHistoryRepository = InMemoryWatchHistoryRepository(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 ) {
 

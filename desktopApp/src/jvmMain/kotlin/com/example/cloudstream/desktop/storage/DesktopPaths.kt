@@ -1,0 +1,21 @@
+package com.example.cloudstream.desktop.storage
+
+import java.io.File
+
+object DesktopPaths {
+    fun appDataDir(): File {
+        val os = System.getProperty("os.name").lowercase()
+        val base = when {
+            os.contains("win") -> System.getenv("APPDATA")?.let(::File)
+                ?: File(System.getProperty("user.home"), "AppData/Roaming")
+
+            os.contains("mac") -> File(System.getProperty("user.home"), "Library/Application Support")
+
+            else -> System.getenv("XDG_DATA_HOME")?.let(::File)
+                ?: File(System.getProperty("user.home"), ".local/share")
+        }
+        return File(base, "cloudstream-desktop").also { it.mkdirs() }
+    }
+
+    fun watchHistoryFile(): File = File(appDataDir(), "watch-history.json")
+}

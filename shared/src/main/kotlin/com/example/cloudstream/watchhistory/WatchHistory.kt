@@ -4,10 +4,10 @@
 package com.example.cloudstream.watchhistory
 
 import kotlinx.serialization.Serializable
-import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.datetime.Instant
 
 /**
  * Media types for watch history entries
@@ -87,7 +87,9 @@ data class WatchHistoryEntry(
     val totalEpisodes: Int? = null,
     val thumbnailUrl: String,
     val lastWatchedAt: Long? = null,
-    val type: MediaType = MediaType.OTHER
+    val type: MediaType = MediaType.OTHER,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L
 ) {
     /**
      * Check if this entry is in progress (watched but not completed)
@@ -134,24 +136,45 @@ class WatchHistoryService {
     }
 }
 
-/**
- * In-memory repository for watch history with coroutine support
- */
-class InMemoryWatchHistoryRepository {
-    private val watchHistoryEntries = mutableListOf<WatchHistoryEntry>()
-    private val _resumeState = MutableStateFlow<List<ResumeWatchingResult>>(emptyList())
-    
-    val resumeState: StateFlow<List<ResumeWatchingResult>> = _resumeState
-    
-    /**
-     * Save watch progress for a media item
-     */
+interface WatchHistoryRepository {
+    val resumeState: StateFlow<List<ResumeWatchingResult>>
     suspend fun saveWatchProgress(
         id: String,
         title: String,
         position: PlaybackPosition,
         thumbnailUrl: String? = null,
         type: MediaType = MediaType.OTHER
+    )
+    suspend fun loadResumeState(): List<ResumeWatchingResult>
+    suspend fun getAllResumeStateIds(): Set<String>
+    suspend fun getLastWatched(id: String): PlaybackPosition?
+    suspend fun deleteItem(id: String)
+    suspend fun clearHistory()
+}
+
+interface WatchHistoryStorage {
+    fun read(): String?
+    fun write(content: String): Boolean
+}
+
+/**
+ * In-memory repository for watch history with coroutine support
+ */
+class InMemoryWatchHistoryRepository : WatchHistoryRepository {
+    private val watchHistoryEntries = mutableListOf<WatchHistoryEntry>()
+    private val _resumeState = MutableStateFlow<List<ResumeWatchingResult>>(emptyList())
+    
+    override val resumeState: StateFlow<List<ResumeWatchingResult>> = _resumeState
+    
+    /**
+     * Save watch progress for a media item
+     */
+    override suspend fun saveWatchProgress(
+        id: String,
+        title: String,
+        position: PlaybackPosition,
+        thumbnailUrl: String?,
+        type: MediaType
     ) {
         val resumeResult = ResumeWatchingResult.fromPlaybackPosition(
             id, title, position, thumbnailUrl, type
@@ -164,7 +187,9 @@ class InMemoryWatchHistoryRepository {
             totalEpisodes = null,
             thumbnailUrl = thumbnailUrl ?: "",
             lastWatchedAt = position.timestamp,
-            type = type
+            type = type,
+            positionMs = position.position,
+            durationMs = position.duration
         )
         
         // Update history
@@ -181,31 +206,30 @@ class InMemoryWatchHistoryRepository {
     /**
      * Load all continue watching items
      */
-    suspend fun loadResumeState(): List<ResumeWatchingResult> {
+    override suspend fun loadResumeState(): List<ResumeWatchingResult> {
         return _resumeState.value
     }
     
     /**
      * Load all resume state IDs
      */
-    suspend fun getAllResumeStateIds(): Set<String> {
+    override suspend fun getAllResumeStateIds(): Set<String> {
         return _resumeState.value.map { it.id }.toSet()
     }
     
     /**
      * Get last watched position for an item
      */
-    suspend fun getLastWatched(id: String): PlaybackPosition? {
+    override suspend fun getLastWatched(id: String): PlaybackPosition? {
         val entry = watchHistoryEntries.find { it.id == id } ?: return null
-        val position = entry.lastWatchedAt ?: return null
-        val duration = entry.totalEpisodes?.toLong()?.let { it * 60000 } ?: return null // Assume 1 min per episode
-        return PlaybackPosition(position, duration, position)
+        if (entry.durationMs <= 0L) return null
+        return PlaybackPosition(entry.positionMs, entry.durationMs, entry.lastWatchedAt ?: System.currentTimeMillis())
     }
     
     /**
      * Remove a single item from continue watching/history.
      */
-    suspend fun deleteItem(id: String) {
+    override suspend fun deleteItem(id: String) {
         watchHistoryEntries.removeAll { it.id == id }
         _resumeState.value = _resumeState.value.filterNot { it.id == id }
     }
@@ -213,8 +237,104 @@ class InMemoryWatchHistoryRepository {
     /**
      * Clear all history
      */
-    suspend fun clearHistory() {
+    override suspend fun clearHistory() {
         watchHistoryEntries.clear()
         _resumeState.value = emptyList()
+    }
+}
+
+/**
+ * File-persisted repository for watch history.
+ * Stores entries as JSON via [WatchHistoryStorage].
+ */
+class PersistedWatchHistoryRepository(
+    private val storage: WatchHistoryStorage,
+    private val json: Json = Json { ignoreUnknownKeys = true; prettyPrint = false }
+) : WatchHistoryRepository {
+    private val watchHistoryEntries = mutableListOf<WatchHistoryEntry>()
+    private val _resumeState = MutableStateFlow<List<ResumeWatchingResult>>(emptyList())
+
+    override val resumeState: StateFlow<List<ResumeWatchingResult>> = _resumeState
+
+    init {
+        loadFromStorage()
+    }
+
+    override suspend fun saveWatchProgress(
+        id: String,
+        title: String,
+        position: PlaybackPosition,
+        thumbnailUrl: String?,
+        type: MediaType
+    ) {
+        val entry = WatchHistoryEntry(
+            id = id,
+            title = title,
+            progress = position.progress,
+            totalEpisodes = null,
+            thumbnailUrl = thumbnailUrl ?: "",
+            lastWatchedAt = position.timestamp,
+            type = type,
+            positionMs = position.position,
+            durationMs = position.duration
+        )
+        watchHistoryEntries.removeAll { it.id == id }
+        watchHistoryEntries.add(entry)
+        persist()
+        publishResumeState()
+    }
+
+    override suspend fun loadResumeState(): List<ResumeWatchingResult> {
+        return _resumeState.value
+    }
+
+    override suspend fun getAllResumeStateIds(): Set<String> {
+        return _resumeState.value.map { it.id }.toSet()
+    }
+
+    override suspend fun getLastWatched(id: String): PlaybackPosition? {
+        val entry = watchHistoryEntries.find { it.id == id } ?: return null
+        if (entry.durationMs <= 0L) return null
+        return PlaybackPosition(entry.positionMs, entry.durationMs, entry.lastWatchedAt ?: System.currentTimeMillis())
+    }
+
+    override suspend fun deleteItem(id: String) {
+        watchHistoryEntries.removeAll { it.id == id }
+        persist()
+        publishResumeState()
+    }
+
+    override suspend fun clearHistory() {
+        watchHistoryEntries.clear()
+        persist()
+        publishResumeState()
+    }
+
+    private fun loadFromStorage() {
+        val raw = storage.read() ?: return
+        val loaded = runCatching { json.decodeFromString<List<WatchHistoryEntry>>(raw) }.getOrElse { return }
+        watchHistoryEntries.clear()
+        watchHistoryEntries.addAll(loaded)
+        publishResumeState()
+    }
+
+    private fun publishResumeState() {
+        _resumeState.value = watchHistoryEntries
+            .sortedByDescending { it.lastWatchedAt ?: 0L }
+            .map { entry ->
+                val duration = if (entry.durationMs > 0L) entry.durationMs else 1L
+                val position = PlaybackPosition(entry.positionMs, duration, entry.lastWatchedAt ?: System.currentTimeMillis())
+                ResumeWatchingResult.fromPlaybackPosition(
+                    id = entry.id,
+                    title = entry.title,
+                    position = position,
+                    thumbnailUrl = entry.thumbnailUrl,
+                    type = entry.type
+                )
+            }
+    }
+
+    private fun persist() {
+        storage.write(json.encodeToString(watchHistoryEntries.toList()))
     }
 }
