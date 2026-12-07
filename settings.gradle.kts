@@ -1,19 +1,15 @@
 // CloudStream Desktop - Gradle settings
 // Multi-module Kotlin multiplatform project
 
-pluginManagement {
-    repositories {
-        gradlePluginPortal()
-        mavenCentral()
-        google()
-    }
-}
-
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
-        mavenCentral()
+        maven {
+            name = "MavenCentral"
+            url = uri("https://repo1.maven.org/maven2")
+        }
         google()
+        gradlePluginPortal()
     }
 }
 

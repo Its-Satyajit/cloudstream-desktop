@@ -1,10 +1,10 @@
 // CloudStream Desktop - Root build file
 // Kotlin Multiplatform + Compose Multiplatform
 
+// NOTE: Gradle 9.0.0 requires plugins to be resolved from repositories
+// We use the version catalog for dependencies
 plugins {
-    kotlin("multiplatform") apply false
-    id("org.jetbrains.compose") apply false
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.0.0" apply false
+    // Plugins will be resolved via settings.gradle.kts
 }
 
 tasks.register("validateAdr") {

@@ -1,28 +1,27 @@
 // CloudStream Desktop - Platform Layer
 
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    id("org.jetbrains.kotlin.jvm") version "2.0.0"
 }
 
 description = "Platform-specific adapters for Linux/Windows desktop"
 
 java {
     toolchain {
-        languageVersion.set(JavaLanguageVersion.of(11))
+        languageVersion.set(JavaLanguageVersion.of(27))
     }
 }
 
 dependencies {
     implementation(project(":shared"))
-    implementation(libs.kotlin.stdlib)
-    implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.kotlinx.coroutines.flow)
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.0.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
+    
+    // kotlinx-coroutines-flow is part of coroutines
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
 
-    // Platform-specific dependencies will be added here
-    // e.g., libmpv bindings, VLC bindings, file system APIs
-
-    testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(libs.junit)
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("org.junit:junit:5.10.0")
 }
 
 tasks.withType<Test> {

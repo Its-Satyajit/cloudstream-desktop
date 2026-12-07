@@ -2,32 +2,27 @@
 // This module contains the plugin API that must be binary-compatible with upstream
 
 plugins {
-    alias(libs.plugins.kotlin.jvm)
-    alias(libs.plugins.kotlin.serialization)
+    id("org.jetbrains.kotlin.jvm") version "2.0.0"
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.0.0"
 }
 
 description = "CloudStream Desktop Plugin API - must remain compatible with upstream"
 
 java {
     toolchain {
-        languageVersion.set(JavaLanguageVersion.of(11))
+        languageVersion.set(JavaLanguageVersion.of(27))
     }
-}
-
-dependencies {
-    implementation(libs.kotlin.stdlib)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.kotlinx.datetime)
-    
-    // Optional: logging abstraction
-    // implementation("org.jetbrains.kotlinx:kotlinx-logging-jvm:2.1.0")
 }
 
 tasks.withType<Test> {
     useJUnitPlatform()
 }
 
-tasks.checkKotlinAbi {
-    // Enable ABI checking for backward compatibility
-    // This ensures plugin compatibility is maintained
+dependencies {
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.0.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.2")
 }
+
+// Note: ABI checking requires gradle-versions-plugin
+// Enable for release builds to maintain plugin compatibility

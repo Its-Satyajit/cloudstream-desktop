@@ -1,23 +1,27 @@
 // CloudStream Desktop - Shared Module
-// Cross-platform shared business logic and models
+// Cross-platform shared code
 
 plugins {
-    alias(libs.plugins.kotlin.jvm)
-    alias(libs.plugins.kotlin.serialization)
+    id("org.jetbrains.kotlin.jvm") version "2.0.0"
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.0.0"
 }
 
-description = "CloudStream Desktop Shared - cross-platform business logic"
+description = "Cross-platform shared code for CloudStream Desktop"
+
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(27))
+    }
+}
 
 dependencies {
-    implementation(project(":library"))
-    implementation(libs.kotlin.stdlib)
-    implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.kotlinx.coroutines.flow)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.kotlinx.datetime)
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.0.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.2")
 
-    testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(libs.junit)
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("org.junit:junit:5.10.0")
 }
 
 tasks.withType<Test> {
