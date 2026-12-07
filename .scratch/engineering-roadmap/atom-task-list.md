@@ -170,7 +170,8 @@ Following the specification in DOC.md sections 13-20.
 ### Task 3.3: Implement plugin discovery
 - [x] Implement local plugin JAR discovery (scan plugins dir for *.jar, sorted)
 - [x] Add desktop plugins dir path (`DesktopPaths.pluginsDir()`) and Extensions UI scan action
-- [x] Add offline cs-repos repository/plugin manifest models + parser (`RepositoryManifestParser`, fixture tests)
+- [x] Add offline cs-repos repository/plugin manifest models + parser (`RepositoryManifestParser` for repo info/plugin lists/index; fixture tests)
+- [x] Validate parser against vendored upstream snapshot shapes (`upstreams/cs-repos-v4.9.1/test.json`, `repos-db.json`)
 - [ ] Integrate cs-repos remote fetch for plugin lists (blocked by network/download wiring)
 - [ ] Parse/cache remote repository data (blocked by network/download wiring)
 

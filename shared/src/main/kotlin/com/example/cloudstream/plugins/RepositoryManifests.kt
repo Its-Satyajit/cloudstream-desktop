@@ -35,6 +35,13 @@ data class PluginListEntry(
     val authors: List<String> = emptyList()
 )
 
+/** Entry from upstream cs-repos `repos-db.json` (shortlink/index list). */
+@Serializable
+data class RepositoryIndexEntry(
+    val url: String = "",
+    val verified: Boolean = false
+)
+
 object RepositoryManifestParser {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -45,4 +52,6 @@ object RepositoryManifestParser {
     fun parseRepositoryInfo(text: String): RepositoryInfo = json.decodeFromString(text)
 
     fun parsePluginList(text: String): List<PluginListEntry> = json.decodeFromString(text)
+
+    fun parseRepositoryIndex(text: String): List<RepositoryIndexEntry> = json.decodeFromString(text)
 }

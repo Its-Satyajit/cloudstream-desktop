@@ -59,4 +59,42 @@ class RepositoryManifestsTest {
         assertEquals(listOf("Movie", "TvSeries"), entry.tvTypes)
         assertTrue(entry.authors.contains("Cloudstream"))
     }
+
+    @Test
+    fun parseRepositoryInfo_handlesVendoredCsReposTestManifest() {
+        // Shape matches upstreams/cs-repos-v4.9.1/test.json
+        val raw = """
+            {
+              "name": "Testing repository",
+              "description": "Lorem ipsum",
+              "manifestVersion": 1,
+              "pluginLists": [
+                "https://raw.githubusercontent.com/recloudstream/TestPlugins/builds/plugins.json"
+              ]
+            }
+        """.trimIndent()
+
+        val info = RepositoryManifestParser.parseRepositoryInfo(raw)
+
+        assertEquals("Testing repository", info.name)
+        assertEquals(1, info.manifestVersion)
+        assertEquals(1, info.pluginLists.size)
+    }
+
+    @Test
+    fun parseRepositoryIndex_readsVendoredReposDbShape() {
+        // Shape matches upstreams/cs-repos-v4.9.1/repos-db.json entries
+        val raw = """
+            [
+              {"url": "https://raw.githubusercontent.com/recloudstream/extensions/master/repo.json", "verified": true},
+              {"url": "https://example.com/repo.json", "verified": false}
+            ]
+        """.trimIndent()
+
+        val entries = RepositoryManifestParser.parseRepositoryIndex(raw)
+
+        assertEquals(2, entries.size)
+        assertEquals(true, entries[0].verified)
+        assertEquals("https://example.com/repo.json", entries[1].url)
+    }
 }
