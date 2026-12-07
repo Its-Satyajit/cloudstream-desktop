@@ -142,3 +142,8 @@ Not enforced/available:
 
 - Landlock pre-exec enforcement verified by integration tests (bwrap-vs-landlock control, thread inheritance, fd closure).
 - Status: LINUX_BUBBLEWRAP_LANDLOCKED = SMOKE_TESTED/partially verified; not hardened.
+
+## M3.3g2 (Cgroup verification)
+
+- `LINUX_BUBBLEWRAP_RESOURCE_LIMITED` verified at integration-test level for configured limits, CPU throttling accounting, and memory.max event evidence.
+- Gaps: no OOM-kill event capture, no clean pids.events max capture on crash path, no scope-cleanup verification for all failure modes.

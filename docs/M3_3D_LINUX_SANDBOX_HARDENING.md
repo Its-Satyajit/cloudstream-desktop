@@ -46,3 +46,7 @@ Not implemented. JVM syscall profile not established/validated.
 ## M3.3g1 Verification (2026-05)
 
 Landlock enforcement verified by `WorkerLandlockEnforcementTest` on Linux 7.3.7 / ABI 11: bwrap-vs-landlock control, read/write/create/delete denial, staged artifact protection, thread inheritance, inherited fd 97 closed. See `docs/M3_3G_SECURITY_VERIFICATION_REPORT.md`.
+
+## M3.3g2 Verification (2026-05)
+
+Resource-limited mode verified on cgroup2/systemd 262: scope cgroup showed configured `memory.max`/`pids.max`/`cpu.max`; memory pressure produced `memory.events max` delta; CPU burn produced `throttled_usec`/`nr_throttled` deltas; normal scope cleanup observed. Pids exhaustion produced bounded worker failure but not a clean captured `pids.events max` increment. See report.

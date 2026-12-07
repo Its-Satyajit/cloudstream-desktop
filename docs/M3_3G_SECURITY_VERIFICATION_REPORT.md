@@ -2,7 +2,7 @@
 
 Branch: `experiment/plugin-worker-m33`  
 Baseline: `7029a94` (M3.3f smoke validation)  
-Status: in progress (g1 complete, g2/g3 pending)
+Status: g1+g2 complete, g3 pending
 
 ## Environment (re-probed)
 
@@ -22,7 +22,7 @@ Status: in progress (g1 complete, g2/g3 pending)
 
 ### Tests (actual)
 
-`WorkerLandlockEnforcementTest` (JUnit 5, Linux/bwrap/cc gated):
+`WorkerLandlockEnforcementTest` (JUnit 5, Linux/bwrap/cc gated): **8 tests, all PASS**.
 
 | Test | Result | Evidence |
 |---|---|---|
@@ -35,11 +35,9 @@ Status: in progress (g1 complete, g2/g3 pending)
 | Landlock denies plugin-thread write to protected writable bind | PASS | thread write denied; host file unchanged |
 | inherited fd not usable inside landlocked worker | PASS | wrapper injected host fd 97 before bwrap; worker reported `FD:false:null` / `FD_READ_DENIED:*` (fd closed/not host secret) |
 
-Regression suites also passing after g1 (see Commands).
-
 ### g1 Assessment
 
-- Landlock-specific denial proven by bwrap-vs-landlock control (same bind mounted by bwrap, no Landlock rule => denied).
+- Landlock-specific denial proven by bwrap-vs-landlock control.
 - New Java threads inherit restrictions (pre-exec Landlock; verified by thread tests).
 - fd 3+ closed by helper before exec; injected inherited fd 97 not usable inside worker.
 - Existing JVM fixture load/search still works under landlocked mode.
@@ -49,20 +47,51 @@ Regression suites also passing after g1 (see Commands).
 - No proof for every ABI 11 access right individually; only exercised rights were tested.
 - No TOCTOU/mount-race hardening beyond bwrap+Landlock model.
 - No verification of Landlock network rules (not used; network handled by netns).
-- JVM-internal thread creation beyond Java Thread API not specially tested (expected inherited).
 - Landlock allows `/tmp`/`/sandbox-*` broadly as configured; policy minimization not audited.
 - No seccomp.
 
 ## M3.3g2 — Cgroup resource enforcement
 
-PENDING.
+### Implementation inspection
+
+- `SystemdResourceLimitedLauncher` wraps bwrap command in `systemd-run --user --scope --quiet --collect -p MemoryMax=... -p TasksMax=... -p CPUQuota=... -- <bwrap cmd>`.
+- Fail-closed probe runs `systemd-run --user --scope -p MemoryMax=64M -p TasksMax=20 /usr/bin/true`.
+- No silent fallback.
+
+### Tests (actual)
+
+`WorkerCgroupResourceTest` (JUnit 5, Linux/bwrap/systemd/cgroup2 gated): **5 tests, all PASS**.
+
+| Test | Result | Evidence |
+|---|---|---|
+| resource-limited worker runs in cgroup with configured limits | PASS | worker host PID mapped to transient scope cgroup; `memory.max=268435456` (~256M), `pids.max=120`, `cpu.max=50000 100000` (~50%) |
+| memory limit produces cgroup evidence | PASS | cgroup `memory.max=167772160` (160M); background allocation (512M requested, Xmx512m so JVM heap not limiting) produced `memory.events max` delta +1168, `oom=0 oomKill=0`, worker stayed alive; kernel memory.max enforcement observed via `max` events |
+| cpu quota is configured and cpu stat is accounted | PASS | `cpu.max=50000 100000`; `usage_usec` delta +1,810,406; `throttled_usec` delta +5,456,673; `nr_throttled` delta +36 |
+| tasks limit is configured and thread creation is bounded | PASS (bounded, partial evidence) | `pids.max=80` configured; baseline pids.current=21; spawning 150 threads caused worker failure (`WorkerProcessException: Worker communication failed`); pids.events after unavailable because scope/cgroup was gone after crash. Confirms limit configured + bounded behavior; does NOT provide clean `pids.events max` increment evidence |
+| systemd scope is cleaned up after normal shutdown | PASS | transient scope cgroup existed during run and was absent after normal shutdown |
+
+### g2 Assessment
+
+- cgroup v2 limits are actually applied (memory.max/cpu.max/pids.max observed in worker scope).
+- CPU throttling demonstrated by `cpu.stat` throttled_usec/nr_throttled deltas.
+- Memory kernel enforcement demonstrated by `memory.events max` counter increase.
+- Normal scope cleanup demonstrated.
+
+### g2 Gaps / not fully verified
+
+- Memory test proved cgroup `max` events, not an OOM-kill event (`oom_kill` remained 0). Strong enforcement evidence but not kill-path evidence.
+- Tasks/pids limit produced bounded failure but not a clean captured `pids.events max` increment (scope disappeared after worker crash).
+- No scope-cleanup verification for crash/handshake-timeout/request-timeout/host-shutdown/forceful termination/repeated create-shutdown.
+- No CPU measurement under sustained contention beyond one 1.5s burn sample.
+- No proof of exact JVM vs native memory accounting split.
 
 ## M3.3g3 — Network isolation
 
 PENDING.
 
-## Commands run (g1)
+## Commands run
 
 - `python3 scripts/landlock_probe.py` => `{"supported": true, "abi": 11}`
 - `./gradlew :desktopApp:test --tests WorkerLandlockEnforcementTest` => BUILD SUCCESSFUL
-- `./gradlew :plugin-worker:test :desktopApp:test --tests WorkerProcessManagerTest --tests WorkerPluginExecutionTest --tests WorkerSandboxLinuxTest --tests WorkerSecurityValidationTest --tests WorkerLandlockEnforcementTest --tests DexCompatibilityAdapterTest` => BUILD SUCCESSFUL
+- `./gradlew :plugin-worker:test :desktopApp:test --tests WorkerProcessManagerTest --tests WorkerPluginExecutionTest --tests WorkerSandboxLinuxTest --tests WorkerSecurityValidationTest --tests WorkerLandlockEnforcementTest --tests DexCompatibilityAdapterTest` => BUILD SUCCESSFUL (g1 regression)
+- `./gradlew :desktopApp:test --tests WorkerCgroupResourceTest` => BUILD SUCCESSFUL

@@ -47,3 +47,7 @@ Supports (confirmed via `bwrap --help`): `--unshare-user/pid/ipc/uts/net/all/cgr
 ## M3.3g1 Verification
 
 Landlock mode (`LINUX_BUBBLEWRAP_LANDLOCKED`) verified at smoke+enforcement-test level: denies bwrap-visible paths without Landlock rule, allows approved workspace/tmp, preserves plugin execution, applies to new Java threads, closes inherited fds before exec. Not fully verified: full ABI right matrix, policy minimization, seccomp.
+
+## M3.3g2 Verification
+
+Resource-limited mode applies real cgroup2 limits via systemd transient scope (verified: memory.max/pids.max/cpu.max values). CPU throttling and memory.max events observed. Scope cleaned up after normal shutdown. Not fully verified: OOM-kill path, pids max-event capture, crash/timeout scope cleanup matrix.

@@ -130,6 +130,8 @@ class WorkerProcessManager(
 
     val state: WorkerProcessState get() = stateRef.get()
     val workerIdentity: WorkerIdentity? get() = identity
+    /** Host OS PID of the launched worker process (may differ from sandbox-internal PID). */
+    fun hostProcessPid(): Long? = process?.pid()
 
     fun stderrSnapshot(): List<String> = synchronized(stderrLock) { stderrLines.toList() }
 
