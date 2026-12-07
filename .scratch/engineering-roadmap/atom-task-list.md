@@ -162,6 +162,7 @@ Following the specification in DOC.md sections 13-20.
 
 ### Task 3.3: Implement plugin discovery
 - [x] Implement local plugin JAR discovery (scan plugins dir for *.jar, sorted)
+- [x] Add desktop plugins dir path (`DesktopPaths.pluginsDir()`) and Extensions UI scan action
 - [ ] Integrate cs-repos for plugin lists
 - [ ] Parse repository manifests
 - [ ] Cache repository data
@@ -175,14 +176,14 @@ Following the specification in DOC.md sections 13-20.
 
 ### Task 3.5: Implement lifecycle handling
 - [x] Plugin initialization sequence (filename set + `load()` called)
-- [ ] Plugin shutdown/cleanup (`beforeUnload` wiring)
+- [x] Plugin shutdown/cleanup (`LoadedPlugin.close()` calls `beforeUnload()` + closes URLClassLoader; `PluginManager.unloadAll()`)
 - [x] Error isolation per plugin (exceptions captured as Failure)
-- [ ] Runtime error reporting
+- [ ] Full runtime registration/unregistration with upstream PluginManager APIs
 
 ### Task 3.6: Implement error reporting
 - [x] Plugin load failure handling (structured Failure result)
+- [x] User-facing error messages in Extensions screen (per-plugin success/failure cards)
 - [ ] Runtime error reporting
-- [ ] User-facing error messages
 
 ### Task 3.7: Test official extensions
 - [ ] Select representative JVM-compatible plugins
@@ -278,9 +279,11 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Add action buttons (play/bookmark)
 
 ### Task 5.5: Extension management
-- [ ] List installed extensions
-- [ ] Show extension details
-- [ ] Handle extension enable/disable
+- [x] List discovered/loaded extensions (Extensions screen scan/load results)
+- [x] Show extension details (name/version/class/file/error)
+- [x] Unload loaded plugins from UI
+- [ ] Handle extension enable/disable persistence
+- [ ] Install/update from repositories
 
 ### Task 5.6: Downloads screen
 - [ ] Display active downloads

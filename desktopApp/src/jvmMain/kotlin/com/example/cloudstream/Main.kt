@@ -20,6 +20,7 @@ import com.example.cloudstream.desktop.storage.DesktopPaths
 import com.example.cloudstream.desktop.storage.FileWatchHistoryStorage
 import com.example.cloudstream.desktop.storage.JsonSettingsStore
 import com.example.cloudstream.desktop.ui.ContinueWatchingScreen
+import com.example.cloudstream.desktop.ui.ExtensionsScreen
 import com.example.cloudstream.desktop.ui.HomeScreen
 import com.example.cloudstream.desktop.ui.SettingsScreen
 import com.example.cloudstream.watchhistory.PersistedWatchHistoryRepository
@@ -28,6 +29,7 @@ import com.example.cloudstream.watchhistory.WatchHistoryRepository
 private enum class DesktopSection(val label: String) {
     HOME("Home"),
     CONTINUE_WATCHING("Continue Watching"),
+    EXTENSIONS("Extensions"),
     SETTINGS("Settings")
 }
 
@@ -51,6 +53,7 @@ fun MainScreen(repository: WatchHistoryRepository, settings: JsonSettingsStore) 
                 when (section) {
                     DesktopSection.HOME -> HomeScreen()
                     DesktopSection.CONTINUE_WATCHING -> ContinueWatchingScreen(repository = repository)
+                    DesktopSection.EXTENSIONS -> ExtensionsScreen()
                     DesktopSection.SETTINGS -> SettingsScreen(settings = settings)
                 }
             }
@@ -62,6 +65,6 @@ fun main() = application {
     val repository = PersistedWatchHistoryRepository(FileWatchHistoryStorage())
     val settings = JsonSettingsStore(FileWatchHistoryStorage(DesktopPaths.settingsFile()))
     Window(onCloseRequest = ::exitApplication, title = "CloudStream Desktop") {
-        MainScreen(repository, settings)
+        MainScreen(repository = repository, settings = settings)
     }
 }
