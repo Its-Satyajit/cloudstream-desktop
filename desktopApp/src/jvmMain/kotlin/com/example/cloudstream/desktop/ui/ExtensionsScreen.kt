@@ -26,6 +26,7 @@ import com.example.cloudstream.desktop.plugins.PluginLoadResult
 import com.example.cloudstream.desktop.plugins.PluginManager
 import com.example.cloudstream.desktop.storage.DesktopPaths
 import com.example.cloudstream.desktop.storage.FileWatchHistoryStorage
+import com.example.cloudstream.plugins.RepositoryManifestParser
 import com.example.cloudstream.plugins.RepositoryStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,6 +45,7 @@ fun ExtensionsScreen(
     var results by remember { mutableStateOf<List<PluginLoadResult>>(emptyList()) }
     var status by remember { mutableStateOf("No scan yet.") }
     var repoUrl by remember { mutableStateOf("") }
+    var indexPath by remember { mutableStateOf("upstreams/cs-repos-v4.9.1/repos-db.json") }
     var repos by remember { mutableStateOf(repositoryStore.list()) }
     var repoStatus by remember { mutableStateOf<String?>(null) }
 
@@ -79,6 +81,18 @@ fun ExtensionsScreen(
         repoStatus = "Repository removed."
     }
 
+    fun importIndex() {
+        runCatching {
+            val file = File(indexPath.trim())
+            require(file.exists()) { "Index file not found: ${file.path}" }
+            val entries = RepositoryManifestParser.parseRepositoryIndex(file.readText())
+            repositoryStore.importIndex(entries)
+        }.onSuccess {
+            repos = it
+            repoStatus = "Imported ${it.size} repository URL(s) from local index."
+        }.onFailure { repoStatus = it.message ?: "Failed to import index." }
+    }
+
     LazyColumn(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Extensions", style = MaterialTheme.typography.headlineMedium)
@@ -112,6 +126,20 @@ fun ExtensionsScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { addRepo() }) { Text("Add repository") }
             }
+        }
+        item { HorizontalDivider() }
+        item { Text("Import local index (offline)", style = MaterialTheme.typography.titleMedium) }
+        item {
+            OutlinedTextField(
+                value = indexPath,
+                onValueChange = { indexPath = it },
+                label = { Text("Local cs-repos index JSON path") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
+        item {
+            Button(onClick = { importIndex() }) { Text("Import index file") }
         }
         repoStatus?.let { msg ->
             item { Text(msg, style = MaterialTheme.typography.bodySmall) }

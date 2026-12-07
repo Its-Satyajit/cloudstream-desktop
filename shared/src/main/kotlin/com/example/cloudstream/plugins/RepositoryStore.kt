@@ -36,6 +36,25 @@ class RepositoryStore(
         return updated
     }
 
+    fun importIndex(entries: List<RepositoryIndexEntry>): List<StoredRepository> {
+        val current = list().toMutableList()
+        entries.forEach { entry ->
+            val url = entry.url.trim()
+            if (url.isBlank()) return@forEach
+            if (current.any { it.url.equals(url, ignoreCase = true) }) return@forEach
+            current.add(
+                StoredRepository(
+                    url = url,
+                    name = url.substringAfterLast('/').ifBlank { url },
+                    enabled = true
+                )
+            )
+        }
+        val updated = current.sortedByDescending { it.addedAt }
+        persist(updated)
+        return updated
+    }
+
     fun remove(url: String): List<StoredRepository> {
         val updated = list().filterNot { it.url.equals(url.trim(), ignoreCase = true) }
         persist(updated)

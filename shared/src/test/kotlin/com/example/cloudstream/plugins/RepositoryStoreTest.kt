@@ -57,4 +57,25 @@ class RepositoryStoreTest {
         assertEquals(1, loaded.size)
         assertEquals("https://example.com/repo.json", loaded.single().url)
     }
+
+    @Test
+    fun importIndex_addsUniqueUrlsAndSkipsBlanks() {
+        val storage = MemoryStorage()
+        val store = RepositoryStore(storage)
+        store.add("https://example.com/existing.json", "Existing")
+
+        val repos = store.importIndex(
+            listOf(
+                RepositoryIndexEntry(url = "https://example.com/existing.json", verified = true),
+                RepositoryIndexEntry(url = "https://example.com/new.json", verified = false),
+                RepositoryIndexEntry(url = "  ", verified = false),
+            )
+        )
+
+        assertEquals(2, repos.size)
+        assertTrue(repos.any { it.url == "https://example.com/existing.json" && it.name == "Existing" })
+        assertTrue(repos.any { it.url == "https://example.com/new.json" })
+        val reloaded = RepositoryStore(storage).list()
+        assertEquals(2, reloaded.size)
+    }
 }
