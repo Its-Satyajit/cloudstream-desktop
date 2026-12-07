@@ -23,15 +23,9 @@ rootProject.name = "cloudstream-desktop"
 include(":library")      // Plugin API (upstream-compatible)
 include(":shared")       // Cross-platform shared code
 include(":desktopApp")   // Desktop entry point
+include(":platform")     // Platform adapters layer
 
-// Desktop-specific modules
-include(":desktop:ui")
-include(":desktop:packaging")
-
-// Platform adapter modules
-include(":platform:api")
-include(":platform:linux")
-include(":platform:windows")
-
-// Extension runtime
-include(":runtime")
+// Future modules (to be added in Phase 2+)
+// include(":runtime")    // Plugin runtime
+// include(":desktop:ui")
+// include(":desktop:packaging")
