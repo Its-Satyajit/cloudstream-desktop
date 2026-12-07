@@ -99,8 +99,8 @@ Investigated libraries:
 
 1. **Phase 1**: ✅ Define `MediaPlayer` interface (completed in `platform/src/jvmMain/kotlin/com/example/cloudstream/platform/playback/MediaPlayer.kt`)
 2. **Phase 2**: ✅ Select mpv-kmp and create integration research document
-3. **Phase 3**: Implement `LibmpvMediaPlayer` with full IPlayer feature parity
-4. **Phase 4**: Native dependency bundling for all target platforms
+3. **Phase 3**: ✅ Implement `LibmpvMediaPlayer` with JNI bindings
+4. **Phase 4**: ⏳ Native dependency bundling for all target platforms
 5. **Phase 5**: DRM fallback implementation using VLC backend
 
 ### Alternatives Considered
