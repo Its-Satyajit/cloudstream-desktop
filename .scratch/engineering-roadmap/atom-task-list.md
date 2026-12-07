@@ -220,12 +220,13 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Handle real provider season/episode organization
 
 ### Task 4.4: Episode retrieval
-- [ ] Extract episode data from providers
-- [ ] Implement video source extraction
+- [x] Extract episode data from provider detail model (demo provider)
+- [ ] Implement real provider episode extraction
 - [ ] Support multiple quality options
 
 ### Task 4.5: Source extraction
-- [ ] Implement HTTP stream extraction
+- [x] Provide demo stream source extraction (`loadLinks`) + UI source selection
+- [ ] Implement real HTTP stream extraction
 - [ ] Handle authentication flows
 - [ ] Support token-based access
 
@@ -329,13 +330,15 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Package with application
 
 ### Task 6.4: Define player adapter
-- [ ] Create MediaPlayerController interface
-- [ ] Define playback state contract
-- [ ] Implement event callbacks
+- [x] Create MediaPlayerController interface (MediaPlayer contract + PlaybackEvent/Listener)
+- [x] Define backend selection/factory contract (MediaPlayerFactory + PlaybackBackend)
+- [ ] Define full playback state contract parity with upstream IPlayer
+- [ ] Implement event callbacks end-to-end
 
 ### Task 6.5: Integrate source selection
-- [ ] Map extracted sources to player
-- [ ] Handle different stream formats
+- [x] Map extracted sources to playback launch contract (DefaultPlaybackLauncher, no native runtime)
+- [x] Add desktop "Open source" action from detail pane to launcher
+- [ ] Handle different stream formats at runtime
 - [ ] Support authentication tokens
 
 ### Task 6.6: Integrate subtitles

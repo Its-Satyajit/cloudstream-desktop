@@ -30,16 +30,23 @@ import com.example.cloudstream.content.DemoContentProvider
 import com.example.cloudstream.content.MediaDetail
 import com.example.cloudstream.content.SearchResult
 import com.example.cloudstream.content.StreamSource
+import com.example.cloudstream.desktop.playback.DefaultPlaybackLauncher
+import com.example.cloudstream.desktop.playback.PlaybackLaunchRequest
+import com.example.cloudstream.desktop.playback.PlaybackLauncher
 import kotlinx.coroutines.launch
 
 @Composable
-fun HomeScreen(provider: ContentProvider = DemoContentProvider()) {
+fun HomeScreen(
+    provider: ContentProvider = DemoContentProvider(),
+    playbackLauncher: PlaybackLauncher = DefaultPlaybackLauncher()
+) {
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<SearchResult>>(emptyList()) }
     var selected by remember { mutableStateOf<MediaDetail?>(null) }
     var sources by remember { mutableStateOf<List<StreamSource>>(emptyList()) }
     var status by remember { mutableStateOf<String?>(null) }
+    var playbackStatus by remember { mutableStateOf<String?>(null) }
 
     fun runSearch() {
         scope.launch {
@@ -61,10 +68,16 @@ fun HomeScreen(provider: ContentProvider = DemoContentProvider()) {
                     selected = detail
                     val firstEpisode = detail.episodes.firstOrNull()?.data
                     sources = if (firstEpisode != null) provider.loadLinks(firstEpisode) else emptyList()
+                    playbackStatus = null
                     status = "Loaded ${detail.name}"
                 }
                 .onFailure { status = "Load failed: ${it.message}" }
         }
+    }
+
+    fun playSource(detail: MediaDetail, source: StreamSource) {
+        val result = playbackLauncher.launch(PlaybackLaunchRequest(title = detail.name, source = source))
+        playbackStatus = result.message
     }
 
     LaunchedEffect(provider) { runSearch() }
@@ -118,8 +131,14 @@ fun HomeScreen(provider: ContentProvider = DemoContentProvider()) {
                 Text("Sources", style = MaterialTheme.typography.titleMedium)
                 if (sources.isEmpty()) Text("No sources loaded.")
                 sources.forEach { source ->
-                    Text("${source.name}: ${source.url}", style = MaterialTheme.typography.bodySmall)
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("${source.name}: ${source.url}", style = MaterialTheme.typography.bodySmall)
+                            Button(onClick = { playSource(detail, source) }) { Text("Open source") }
+                        }
+                    }
                 }
+                playbackStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         }
     }
