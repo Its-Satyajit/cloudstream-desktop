@@ -1,17 +1,17 @@
-// CloudStream Desktop - Watch History ViewModel
-// Desktop implementation of continue watching feature
-
 package com.example.cloudstream.desktop.ui
 
-import com.example.cloudstream.watchhistory.ResumeWatchingResult
 import com.example.cloudstream.watchhistory.InMemoryWatchHistoryRepository
-import kotlin.coroutines.CoroutineContext
+import com.example.cloudstream.watchhistory.ResumeWatchingResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
- * State for the continue watching screen
+ * State for the continue watching screen.
  */
 data class WatchHistoryState(
     val items: List<ResumeWatchingResult> = emptyList(),
@@ -20,53 +20,59 @@ data class WatchHistoryState(
 )
 
 /**
- * ViewModel for the continue watching screen
- * Uses MVI pattern (Model-View-Intent) as per ADR-0003
+ * ViewModel for the continue watching screen.
+ * Uses MVI-style state exposure (ADR-0003).
  */
 class WatchHistoryViewModel(
-    private val repository: InMemoryWatchHistoryRepository = InMemoryWatchHistoryRepository()
+    private val repository: InMemoryWatchHistoryRepository = InMemoryWatchHistoryRepository(),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 ) {
-    
+
     private val _state = MutableStateFlow(WatchHistoryState())
     val state: StateFlow<WatchHistoryState> = _state.asStateFlow()
-    
+
     /**
-     * Intent: Load continue watching items
-     * Mirrors: Context.addProgramsToContinueWatching() from upstream
+     * Intent: Load continue watching items.
      */
     fun loadContinueWatching() {
         _state.value = _state.value.copy(isLoading = true, error = null)
-        
-        // In a real implementation, this would call:
-        // repository.getAllResumeStateIds()
-        // and process them similar to upstream AppContextUtils
-        
-        // For now, placeholder implementation
-        _state.value = _state.value.copy(
-            isLoading = false,
-            items = emptyList() // Will be populated with actual data
-        )
+        scope.launch {
+            try {
+                val items = repository.loadResumeState()
+                _state.value = _state.value.copy(items = items, isLoading = false, error = null)
+            } catch (t: Throwable) {
+                _state.value = _state.value.copy(
+                    isLoading = false,
+                    error = t.message ?: "Failed to load watch history"
+                )
+            }
+        }
     }
-    
+
     /**
-     * Intent: Delete an item from continue watching
+     * Intent: Delete an item from continue watching.
      */
     fun deleteItem(itemId: String) {
-        // TODO: Launch coroutine to delete from repository
-        // repository.clearHistory(itemId)
-        _state.value = _state.value.copy(items = _state.value.items.filterNot { it.id == itemId })
+        scope.launch {
+            // TODO: add per-item deletion to repository API.
+            _state.value = _state.value.copy(items = _state.value.items.filterNot { it.id == itemId })
+        }
     }
-    
+
     /**
-     * Intent: Clear all continue watching history
+     * Intent: Clear all continue watching history.
      */
     fun clearAllHistory() {
-        // Clear all entries from repository
+        scope.launch {
+            try {
+                repository.clearHistory()
+                _state.value = _state.value.copy(items = emptyList(), error = null)
+            } catch (t: Throwable) {
+                _state.value = _state.value.copy(error = t.message ?: "Failed to clear watch history")
+            }
+        }
     }
-    
-    /**
-     * Refresh the watch history list
-     */
+
     fun refresh() {
         loadContinueWatching()
     }

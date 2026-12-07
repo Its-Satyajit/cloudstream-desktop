@@ -69,9 +69,9 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Configure desktopApp module (entry point exists but not compiling)
 
 ### Task 1.4: Create desktop application entry point
-- [ ] Verify Main.kt compiles correctly
-- [ ] Configure application plugin with main class
-- [ ] Set up Compose Multiplatform Desktop
+- [x] Verify Main.kt compiles correctly
+- [x] Configure application plugin with main class
+- [x] Set up Compose Multiplatform Desktop (Kotlin 2.2.0 + Compose plugin 1.8.2)
 
 ### Task 1.5: Configure Linux and Windows build targets
 - [ ] Enable JVM target for both platforms
