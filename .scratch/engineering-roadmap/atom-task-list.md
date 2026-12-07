@@ -194,15 +194,17 @@ Following the specification in DOC.md sections 13-20.
 
 ### Task 4.1: Content discovery
 - [ ] Implement extension loading for content
-- [ ] Create content provider interface
+- [x] Create content provider interface (shared `ContentProvider` contract)
 - [ ] Support multiple providers per source
 
 ### Task 4.2: Provider search
+- [x] Define minimal search contract (`SearchResult`, provider `search()`)
 - [ ] Implement search across providers
 - [ ] Add search result aggregation
 - [ ] Support fuzzy matching
 
 ### Task 4.3: Content details
+- [x] Define minimal detail/episode contracts (`MediaDetail`, `EpisodeInfo`, `StreamSource`)
 - [ ] Retrieve and display content metadata
 - [ ] Parse episode lists
 - [ ] Handle season/episode organization
@@ -466,8 +468,8 @@ Following the specification in DOC.md sections 13-20.
 
 ## Immediate Next Steps (Atomic Tasks)
 
-1. **Phase 3.1** - Add real library/plugin-API source module content (upstream-compatible API surface) instead of placeholder-only library.
-2. **Phase 4.1-4.3** - Define minimal content-discovery/search/detail contracts in shared (no Android deps) for UI wiring.
+1. **Phase 3.1** - Port upstream `library` API source as JVM-safe module content (start with common/jvm sources, adapt build; keep Android/web out).
+2. **Phase 4.1-4.3** - Wire a fake/demo `ContentProvider` into Home/Search UI using the new shared contracts.
 3. **Phase 5.2/5.3** - Flesh out Home/Search placeholders into real screens backed by shared contracts.
 4. **Phase 6.4** - Wire playback adapter selection + source-selection contract (no native packaging claims without verification).
 5. **Phase 2.4** - Add settings migration/change listeners only when real settings keys exist.
