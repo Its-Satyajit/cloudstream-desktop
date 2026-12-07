@@ -450,9 +450,10 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Define merge/rebase enforcement in CI/process
 
 ### Task 8.3: Add ABI compatibility checks
-- [ ] Configure ABI validation plugin
-- [ ] Add checks to CI pipeline
-- [ ] Document API compatibility rules
+- [x] Document ABI/plugin compatibility policy (`docs/abi-compatibility.md`)
+- [ ] Configure ABI validation plugin/tooling (blocked pending chosen tool/real fixtures)
+- [ ] Add ABI checks to CI pipeline (blocked by real extension fixtures)
+- [ ] Run runtime ABI validation against real extension JAR (blocked by artifact)
 
 ### Task 8.4: Add extension regression tests
 - [ ] Create test plugin collection
