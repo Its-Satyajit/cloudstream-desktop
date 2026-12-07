@@ -452,7 +452,7 @@ Following the specification in DOC.md sections 13-20.
 ### Task 8.5: Add Linux and Windows CI
 - [x] Add GitHub Actions CI workflow for Linux/Windows (`.github/workflows/ci.yml`, build + tests)
 - [x] Configure Windows runner in CI matrix
-- [ ] Add build artifact storage/publishing
+- [x] Add build artifact storage/publishing (upload test/build reports per OS)
 - [ ] Add extension/runtime regression matrix (blocked by real extensions/native runtime)
 
 ### Task 8.6: Document release procedures
