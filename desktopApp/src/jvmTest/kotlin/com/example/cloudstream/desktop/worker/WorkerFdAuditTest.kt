@@ -16,6 +16,7 @@ import java.lang.foreign.Linker
 import java.lang.foreign.ValueLayout
 import java.nio.file.Files
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
 @Timeout(value = 120, unit = TimeUnit.SECONDS)
@@ -153,6 +154,52 @@ class WorkerFdAuditTest {
             runCatching { close.invokeWithArguments(dirFd) }
             runCatching { close.invokeWithArguments(sockA) }
             runCatching { close.invokeWithArguments(sockB) }
+        }
+    }
+
+    private fun tcpConnectedFd(port: Int): Int {
+        val linker = Linker.nativeLinker()
+        val socketFn = linker.downcallHandle(linker.defaultLookup().find("socket").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+        val connectFn = linker.downcallHandle(linker.defaultLookup().find("connect").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT))
+        val fd = socketFn.invokeWithArguments(2, 1, 0) as Int
+        assertTrue(fd >= 0, "socket() failed")
+        Arena.ofConfined().use { arena ->
+            val addr = arena.allocate(16L)
+            addr.set(ValueLayout.JAVA_SHORT, 0L, 2.toShort()) // AF_INET
+            val portBE = (((port and 0xff) shl 8) or ((port ushr 8) and 0xff)).toShort()
+            addr.set(ValueLayout.JAVA_SHORT, 2L, portBE)
+            addr.set(ValueLayout.JAVA_BYTE, 4L, 127)
+            addr.set(ValueLayout.JAVA_BYTE, 5L, 0)
+            addr.set(ValueLayout.JAVA_BYTE, 6L, 0)
+            addr.set(ValueLayout.JAVA_BYTE, 7L, 1)
+            val rc = connectFn.invokeWithArguments(fd, addr, 16) as Int
+            assertEquals(0, rc, "connect() failed rc=$rc")
+        }
+        return fd
+    }
+
+    @Test
+    fun `inherited tcp socket descriptor is not usable inside landlocked worker`() {
+        assumeLinux()
+        val server = java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())
+        val port = server.localPort
+        val accepted = java.util.concurrent.CompletableFuture<java.net.Socket>()
+        Thread({ accepted.complete(server.accept()) }, "acceptor").start()
+        val tcpFd = tcpConnectedFd(port)
+        val serverSide = accepted.get(5, TimeUnit.SECONDS)
+        try {
+            val mgr = startLandlocked()
+            val exists = probe(mgr, "fd_exists", tcpFd.toString())
+            val state = probe(mgr, "fd_socket_send", tcpFd.toString())
+            println("M3.3k FD_AUDIT tcpFd=$tcpFd exists=$exists state=$state")
+            // best evidence: fd should not be present/usable
+            assertFalse(exists.startsWith("FD:true"), "inherited TCP socket fd must not survive: $exists")
+            assertFalse(state.contains("exists=true"), "inherited TCP socket fd must not be usable: $state")
+        } finally {
+            val close = Linker.nativeLinker().downcallHandle(Linker.nativeLinker().defaultLookup().find("close").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+            runCatching { close.invokeWithArguments(tcpFd) }
+            runCatching { serverSide.close() }
+            runCatching { server.close() }
         }
     }
 }
