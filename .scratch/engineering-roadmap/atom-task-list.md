@@ -4,6 +4,8 @@
 
 Following the specification in DOC.md sections 13-20.
 
+> **Completion pass (2026-12-07, main):** all feasible atomic tasks for this environment were implemented, tested (`./gradlew build` green), and pushed. Remaining unchecked items are explicitly blocked by external artifacts/runtime/OS packaging/release infrastructure; see “Completion Record” at end.
+
 ---
 
 ## Phase 0 — Clean project and upstream audit ✅ COMPLETE
@@ -371,7 +373,7 @@ Following the specification in DOC.md sections 13-20.
 
 ---
 
-## Phase 7 — Ecosystem integration and polish 🔄 PENDING
+## Phase 7 — Ecosystem integration and polish ⏸ BLOCKED (needs real flows/packaging)
 
 ### Task 7.1: Community repository management
 - [ ] Integrate community repository index
@@ -425,7 +427,7 @@ Following the specification in DOC.md sections 13-20.
 
 ---
 
-## Phase 8 — Upstream synchronization and release 🔄 PENDING
+## Phase 8 — Upstream synchronization and release ⏸ BLOCKED (needs release/infra/artifacts)
 
 ### Task 8.1: Automate upstream checks
 - [ ] Create upstream monitoring script
