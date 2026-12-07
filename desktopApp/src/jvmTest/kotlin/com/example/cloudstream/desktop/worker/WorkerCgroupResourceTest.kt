@@ -315,4 +315,38 @@ class WorkerCgroupResourceTest {
         println("M3.3h scope after forced kill exists=$exists path=$cg pid=$pid")
         assertFalse(exists, "transient scope cgroup should be cleaned up after forced worker kill: $cg")
     }
+
+    @Test
+    fun `systemd scope cleaned after repeated launch shutdown and double close`() {
+        assumeLinux()
+        val cgs = mutableListOf<java.nio.file.Path>()
+        repeat(3) {
+            val mgr = startLimited()
+            val cg = workerCgroupPath(mgr)
+            cgs.add(cg)
+            assertTrue(cg.exists(), "scope exists while running iteration $it")
+            mgr.shutdown()
+            mgr.shutdown() // repeated close
+            Thread.sleep(800)
+            assertFalse(cg.exists(), "scope cleaned after normal shutdown iteration $it: $cg")
+            assertFalse(mgr.isAlive())
+        }
+        println("M3.3i repeated launch/shutdown scopes checked=${cgs.size} allClean=${cgs.none { it.exists() }}")
+    }
+
+    @Test
+    fun `systemd scope cleaned after worker crash exit`() {
+        assumeLinux()
+        val mgr = startLimited()
+        val cg = workerCgroupPath(mgr)
+        val pid = mgr.hostProcessPid()
+        assertNotNull(pid)
+        // Simulate abrupt worker crash.
+        ProcessBuilder("kill", "-9", pid.toString()).start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS)
+        Thread.sleep(500)
+        // Manager should observe failure/cleanup path.
+        runCatching { mgr.shutdown() }
+        Thread.sleep(1500)
+        assertFalse(cg.exists(), "scope cleaned after worker crash/kill -9: $cg")
+    }
 }

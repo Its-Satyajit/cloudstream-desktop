@@ -57,3 +57,20 @@ Not a claim about all failure modes.
 ## Remaining workstreams
 
 C-G not completed in this commit. See final report / subsequent commits.
+
+## Workstream C — systemd scope lifecycle (PARTIAL)
+
+Verified (tests pass):
+- normal shutdown: transient scope cgroup removed
+- forced worker kill (-9) then manager shutdown: scope cgroup removed
+- repeated launch/shutdown (3 iterations) + repeated close calls: no leftover scope cgroups
+- abrupt worker crash (-9): scope cgroup removed after manager cleanup
+
+Not verified / not safely reproduced in this run:
+- handshake timeout cleanup
+- request timeout cleanup
+- plugin initialization failure cleanup
+- host application shutdown cleanup
+- failed worker startup (bad command) scope cleanup
+
+Classification: **PARTIAL**. No orphaned scopes observed in tested scenarios.
