@@ -68,7 +68,10 @@ actual class WebViewResolver actual constructor(
         request: Request,
         requestCallBack: (Request) -> Boolean
     ): Pair<Request?, List<Request>> {
-        TODO("Not yet implemented")
+        throw UnsupportedOperationException(
+            "WebViewResolver is not supported on desktop JVM yet: no embedded WebView/Chromium backend is configured. " +
+                "Providers requiring WebView-based challenge/cookie resolution cannot run until a real backend is implemented (ADR-0012)."
+        )
     }
 }
 
