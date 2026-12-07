@@ -81,6 +81,16 @@ fun ExtensionsScreen(
         repoStatus = "Repository removed."
     }
 
+    fun toggleRepo(url: String, enabled: Boolean) {
+        repos = repositoryStore.setEnabled(url, enabled)
+        repoStatus = if (enabled) "Repository enabled." else "Repository disabled."
+    }
+
+    fun clearRepos() {
+        repos = repositoryStore.clear()
+        repoStatus = "Repositories cleared."
+    }
+
     fun importIndex() {
         runCatching {
             val file = File(indexPath.trim())
@@ -125,6 +135,7 @@ fun ExtensionsScreen(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { addRepo() }) { Text("Add repository") }
+                Button(onClick = { clearRepos() }) { Text("Clear repos") }
             }
         }
         item { HorizontalDivider() }
@@ -153,8 +164,14 @@ fun ExtensionsScreen(
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(repo.name.ifBlank { repo.url }, style = MaterialTheme.typography.titleMedium)
                             Text(repo.url, style = MaterialTheme.typography.bodySmall)
+                            Text(if (repo.enabled) "Enabled" else "Disabled", style = MaterialTheme.typography.bodySmall)
                         }
-                        Button(onClick = { removeRepo(repo.url) }) { Text("Remove") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { toggleRepo(repo.url, !repo.enabled) }) {
+                                Text(if (repo.enabled) "Disable" else "Enable")
+                            }
+                            Button(onClick = { removeRepo(repo.url) }) { Text("Remove") }
+                        }
                     }
                 }
             }

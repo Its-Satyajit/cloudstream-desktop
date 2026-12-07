@@ -252,8 +252,8 @@ Following the specification in DOC.md sections 13-20.
 - [x] Add unit tests (shared watch history + persisted repo + desktopApp ViewModel)
 
 ### Task 4.8: Repository management
-- [x] Local extension-repository URL list model/storage (`StoredRepository`, `RepositoryStore`) + tests
-- [x] Desktop UI skeleton for adding/removing/listing saved repository URLs (Extensions screen)
+- [x] Local extension-repository URL list model/storage (`StoredRepository`, `RepositoryStore`) + tests (add/remove/clear/dedupe/import/enable-disable)
+- [x] Desktop UI skeleton for adding/removing/listing/enabling/disabling/clearing saved repository URLs (Extensions screen)
 - [x] Import local cs-repos index JSON into repository store (offline vendored snapshot shape) + tests/UI action
 - [ ] Remote repository fetch/validation/download (blocked: network/download wiring)
 - [ ] Handle repository updates

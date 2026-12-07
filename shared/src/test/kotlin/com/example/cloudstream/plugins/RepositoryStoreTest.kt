@@ -4,6 +4,7 @@ import com.example.cloudstream.watchhistory.WatchHistoryStorage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class RepositoryStoreTest {
@@ -77,5 +78,18 @@ class RepositoryStoreTest {
         assertTrue(repos.any { it.url == "https://example.com/new.json" })
         val reloaded = RepositoryStore(storage).list()
         assertEquals(2, reloaded.size)
+    }
+
+    @Test
+    fun setEnabled_togglesAndPersists() {
+        val storage = MemoryStorage()
+        val store = RepositoryStore(storage)
+        store.add("https://example.com/repo.json", "Repo")
+
+        val disabled = store.setEnabled("https://example.com/repo.json", false)
+        assertFalse(disabled.single().enabled)
+
+        val reloaded = RepositoryStore(storage).list()
+        assertFalse(reloaded.single().enabled)
     }
 }

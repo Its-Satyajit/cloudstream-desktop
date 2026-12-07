@@ -61,6 +61,14 @@ class RepositoryStore(
         return updated
     }
 
+    fun setEnabled(url: String, enabled: Boolean): List<StoredRepository> {
+        val updated = list().map {
+            if (it.url.equals(url.trim(), ignoreCase = true)) it.copy(enabled = enabled) else it
+        }
+        persist(updated)
+        return updated
+    }
+
     fun clear(): List<StoredRepository> {
         persist(emptyList())
         return emptyList()
