@@ -86,3 +86,19 @@ Observed:
 
 Classification: **PARTIAL**. Regular file + directory inherited fds not usable in tested case.
 Not verified: socket fd identity/access, openat-based directory bypass attempt, exhaustive fd scan.
+
+## Workstream E — Landlock policy audit (PARTIAL)
+
+See `docs/M3_3I_LANDLOCK_POLICY_AUDIT.md`.
+- ABI 11 detected (syscall). Rights handled: base FS + REFER(>=2) + TRUNCATE(>=3) + IOCTL_DEV(>=5).
+- Not explicitly handled: ABI6+ fs rights / RESOLVE_UNIX naming; no Landlock network rules.
+- Broad RO: /usr, classpath entries, Java home. RW: /tmp, /sandbox-work.
+- Status: **PARTIAL** (enforced/deny-proven; not minimal/complete ABI coverage).
+
+## Workstream F — safe cgroup OOM validation (NOT VERIFIED)
+
+Not executed. M3.3g observed `memory.events max` delta under pressure but `oom=0, oomKill=0` and worker survived (JVM allocation failure path). A safe, isolated OOM-kill proof was not run to avoid host impact. Status: **NOT VERIFIED**.
+
+## Workstream G — seccomp feasibility (NOT IMPLEMENTED)
+
+No enforcing filter added. See `docs/PLUGIN_WORKER_SECCOMP_FEASIBILITY.md` (M3.3h). M3.3i confirms worker needs execve (Java/JVM), futex/clone/threading, mprotect/mmap/brk, open/read/write/close/stat/fcntl, pipe/epoll/eventfd, socketpair/unix only for host IPC model? (actual IPC is stdio pipes; no network sockets needed). A denylist would be weak; allowlist requires per-JDK/arch tracing and high breakage risk. Status: **FEASIBILITY ONLY / NOT IMPLEMENTED**.
