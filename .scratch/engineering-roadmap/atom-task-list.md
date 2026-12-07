@@ -155,6 +155,8 @@ Following the specification in DOC.md sections 13-20.
 ### Task 3.1: Integrate official plugin API
 - [x] Port upstream `library` JVM-safe source subset (`commonMain` + `jvmCommonMain` + `jvmMain` from cloudstream v4.9.1)
 - [x] Ensure JVM compilation (KMP JVM-only build; stubbed `com.lagradost.api.BuildConfig`)
+- [x] Port upstream library tests (`commonTest` + `jvmTest`, 8 files) and validate on JVM (`./gradlew :library:jvmTest` PASS; 543 tests)
+- [x] Fix kotlinx-datetime 0.6.2 offset parsing compatibility in `Episode.addDate(String, format)` (upstream test expectation / no-offset -> system timezone)
 - [ ] Add ABI compatibility checks
 - [ ] Validate runtime/plugin-loading compatibility against real extensions
 

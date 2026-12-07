@@ -2595,8 +2595,15 @@ fun Episode.addDate(date: String?, format: String = "yyyy-MM-dd") {
                  * 1. If the custom format produced a UTC offset (e.g. "2026-05-17 14:35+02:00"), use it directly
                  * 2. If it has time but no offset (e.g. "2026-05-17 14:35"), fall back to device timezone
                  * 3. If it's date-only (e.g. "2026-05-17"), use start of day in device timezone
+                 *
+                 * Note: kotlinx-datetime 0.6.x may treat missing offsets as UTC in toInstantUsingOffset(),
+                 * so only use the offset path when the format includes an offset token.
                  */
-                runCatching { components.toInstantUsingOffset().toEpochMilliseconds() }
+                val formatHasOffset = format.any { it in "XxZzOV" }
+                runCatching {
+                    if (!formatHasOffset) error("format has no UTC offset")
+                    components.toInstantUsingOffset().toEpochMilliseconds()
+                }
                     .recoverCatching { components.toLocalDateTime().toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds() }
                     .getOrElse { components.toLocalDate().atStartOfDayIn(TimeZone.currentSystemDefault()).toEpochMilliseconds() }
             }
