@@ -33,8 +33,8 @@ Source: official CloudStream extensions repo
 ## Loader compatibility (current desktop)
 
 - `JvmPluginLoader` rejects `.cs3`/`.zip` by design (ADR-0012) because they are DEX/Android packages.
-- `JvmPluginLoader` requires `manifest.json` in the jar. Published `.jar` lacks `manifest.json` => direct load fails: `Missing pluginClassName in manifest.json`.
-- Workaround used for validation: added `manifest.json` (from `.cs3`) into jar (`DailymotionProvider.withmanifest.jar`).
+- Published `.jar` lacks `manifest.json` => old loader failed: `Missing pluginClassName in manifest.json`.
+- **Fixed:** `JvmPluginLoader` now falls back to sibling sidecar manifest (`<basename>.cs3` archive manifest, or `<basename>.manifest.json`/`.json`). With published `DailymotionProvider.jar` + sibling `DailymotionProvider.cs3` present, loader returned `Success` and provider executed (`search` returned 26 items) without manual jar patching.
 
 ## Execution result (desktop JVM, real network)
 

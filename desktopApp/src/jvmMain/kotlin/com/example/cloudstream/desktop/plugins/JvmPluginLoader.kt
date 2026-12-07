@@ -10,11 +10,15 @@ import java.util.jar.JarFile
 /**
  * Minimal JVM plugin loader for CloudStream-style plugins.
  *
- * Discovery: scans a directory for *.jar files.
- * Loading: reads manifest.json (if present) for pluginClassName, loads class
+ * Discovery: scans a directory for plugin packages (*.jar, *.cs3, *.zip).
+ * Loading: reads manifest.json for pluginClassName, loads class
  * with an isolated URLClassLoader (parent = BasePlugin classloader), instantiates
  * BasePlugin, sets filename, and calls load().
  *
+ * For published companion JVM jars missing manifest.json, falls back to a sibling
+ * .cs3 / .manifest.json sidecar (real extensions repo publishes jar+cs3 pairs).
+ *
+ * .cs3/.zip DEX packages are rejected with an actionable ADR-0012 message.
  * Failures are isolated per plugin and returned as [PluginLoadResult.Failure].
  */
 class JvmPluginLoader(
@@ -54,9 +58,12 @@ class JvmPluginLoader(
 
         var classLoader: URLClassLoader? = null
         return runCatching {
-            val manifest = readManifest(file)
+            val manifest = resolveManifest(file)
             val className = manifest?.pluginClassName?.takeIf { it.isNotBlank() }
-                ?: return PluginLoadResult.Failure(file = file, error = "Missing pluginClassName in manifest.json")
+                ?: return PluginLoadResult.Failure(
+                    file = file,
+                    error = "Missing pluginClassName in manifest.json (also checked sibling .cs3/.manifest.json sidecars)"
+                )
 
             classLoader = URLClassLoader(arrayOf(file.toURI().toURL()), BasePlugin::class.java.classLoader)
             val clazz = classLoader.loadClass(className)
@@ -94,6 +101,18 @@ class JvmPluginLoader(
         }
     }
 
+    internal fun resolveManifest(file: File): BasePlugin.Manifest? {
+        readManifest(file)?.let { return it }
+        val base = file.nameWithoutExtension
+        val dir = file.parentFile ?: return null
+        for (candidate in listOf(File(dir, "$base.cs3"), File(dir, "$base.manifest.json"), File(dir, "$base.json"))) {
+            if (!candidate.exists() || !candidate.isFile) continue
+            readManifest(candidate)?.let { return it }
+            readManifestJsonFile(candidate)?.let { return it }
+        }
+        return null
+    }
+
     internal fun readManifest(file: File): BasePlugin.Manifest? {
         return runCatching {
             JarFile(file).use { jar ->
@@ -101,6 +120,13 @@ class JvmPluginLoader(
                 val text = jar.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }
                 json.decodeFromString(BasePlugin.Manifest.serializer(), text)
             }
+        }.getOrNull()
+    }
+
+    internal fun readManifestJsonFile(file: File): BasePlugin.Manifest? {
+        return runCatching {
+            val text = file.readText(Charsets.UTF_8)
+            json.decodeFromString(BasePlugin.Manifest.serializer(), text)
         }.getOrNull()
     }
 

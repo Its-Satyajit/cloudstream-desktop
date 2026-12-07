@@ -183,7 +183,7 @@ Following the specification in DOC.md sections 13-20.
 - [x] Add safe failure reporting (per-plugin PluginLoadResult.Success/Failure, no crash on bad jars)
 - [x] Add unit tests for discovery/failure isolation (`JvmPluginLoaderTest`)
 - [ ] Handle dependency resolution
-- [ ] Load published companion JVM jars when manifest is missing (read sibling `.cs3` manifest or repo metadata sidecar)
+- [x] Load published companion JVM jars when manifest is missing (reads sibling `<name>.cs3` / `.manifest.json` / `.json` sidecar; validated with real DailymotionProvider jar+cs3)
 - [ ] Support real upstream `.cs3` loading (BLOCKED: Android-compat runtime; upstream uses DEX + `PathClassLoader` + Android Context/Resources)
 
 ### Task 3.5: Implement lifecycle handling

@@ -43,6 +43,38 @@ class JvmPluginLoaderTest {
     }
 
     @Test
+    fun loadJar_missingManifest_readsSiblingCs3Manifest() {
+        // Simulates official extensions repo layout: Provider.jar (no manifest) + Provider.cs3 (manifest + dex).
+        val jar = jar(tempDir, "Provider.jar")
+        jar(
+            tempDir,
+            "Provider.cs3",
+            manifestJson = """{"name":"Provider","pluginClassName":"com.example.DoesNotExist","version":4}"""
+        )
+
+        val result = loader.loadJar(jar)
+
+        val failure = result as PluginLoadResult.Failure
+        // Manifest was resolved from sibling .cs3; failure is class loading, not missing manifest.
+        assertTrue(failure.error.contains("Failed to load plugin"))
+        assertTrue(!failure.error.contains("Missing pluginClassName"))
+    }
+
+    @Test
+    fun loadJar_missingManifest_readsSiblingManifestJson() {
+        val jar = jar(tempDir, "Sidecar.jar")
+        File(tempDir, "Sidecar.manifest.json").writeText(
+            """{"name":"Sidecar","pluginClassName":"com.example.DoesNotExist","version":1}"""
+        )
+
+        val result = loader.loadJar(jar)
+
+        val failure = result as PluginLoadResult.Failure
+        assertTrue(failure.error.contains("Failed to load plugin"))
+        assertTrue(!failure.error.contains("Missing pluginClassName"))
+    }
+
+    @Test
     fun loadJar_missingClass_returnsFailure() {
         val jar = jar(
             tempDir,
