@@ -18,4 +18,6 @@ object DesktopPaths {
     }
 
     fun watchHistoryFile(): File = File(appDataDir(), "watch-history.json")
+
+    fun settingsFile(): File = File(appDataDir(), "settings.json")
 }

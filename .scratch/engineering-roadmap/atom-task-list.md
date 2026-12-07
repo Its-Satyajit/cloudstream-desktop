@@ -120,6 +120,7 @@ Following the specification in DOC.md sections 13-20.
 ### Task 2.4: Implement preferences
 - [x] Configure user preferences/storage path for desktop app data
 - [x] Persist watch history JSON to desktop app data dir (`FileWatchHistoryStorage`)
+- [x] Add generic JSON settings store (`JsonSettingsStore` + `DesktopPaths.settingsFile()`)
 - [ ] Implement settings migration
 - [ ] Add preference change listeners
 
@@ -465,9 +466,9 @@ Following the specification in DOC.md sections 13-20.
 
 ## Immediate Next Steps (Atomic Tasks)
 
-1. **Phase 2.4** - Generalize persisted storage into a small settings/preferences store (reuse `DesktopPaths` + JSON storage pattern).
-2. **Phase 3.1** - Add real library/plugin-API source module content (upstream-compatible API surface) instead of placeholder-only library.
-3. **Phase 5.1/5.7** - Add minimal desktop navigation shell (Home/Continue Watching/Settings placeholders) so new features have a place to land.
+1. **Phase 3.1** - Add real library/plugin-API source module content (upstream-compatible API surface) instead of placeholder-only library.
+2. **Phase 5.1/5.7** - Add minimal desktop navigation shell (Home/Continue Watching/Settings placeholders) so new features have a place to land.
+3. **Phase 4.1-4.3** - Define minimal content-discovery/search/detail contracts in shared (no Android deps) for UI wiring.
 4. **Phase 6.4** - Wire playback adapter selection + source-selection contract (no native packaging claims without verification).
 5. **Phase 6.2/6.3** - Create a minimal playback proof-of-concept path behind the factory (only when native libmpv/vlc libs are available).
 4. **Phase 5.1/5.7** - Add minimal desktop navigation shell (Home/Continue Watching/Settings placeholders) so new features have a place to land.
