@@ -149,9 +149,10 @@ Following the specification in DOC.md sections 13-20.
 ## Phase 3 — Plugin runtime 🔄 PENDING
 
 ### Task 3.1: Integrate official plugin API
-- [ ] Finalize library module content
-- [ ] Ensure JVM compatibility
+- [x] Port upstream `library` JVM-safe source subset (`commonMain` + `jvmCommonMain` + `jvmMain` from cloudstream v4.9.1)
+- [x] Ensure JVM compilation (KMP JVM-only build; stubbed `com.lagradost.api.BuildConfig`)
 - [ ] Add ABI compatibility checks
+- [ ] Validate runtime/plugin-loading compatibility against real extensions
 
 ### Task 3.2: Investigate extension packaging
 - [ ] Analyze extension JAR format
@@ -459,7 +460,7 @@ Following the specification in DOC.md sections 13-20.
 | Phase 0 | ✅ Complete | None |
 | Phase 1 | 🔄 In Progress | CI/wrapper done; full release reproducibility docs still pending |
 | Phase 2 | 🔄 In Progress | Filesystem + watch-history storage done; playback/notifications/lifecycle contracts still partial |
-| Phase 3 | ⏸ Pending | Need real plugin API module content / ABI checks |
+| Phase 3 | 🔄 In Progress | Upstream library JVM subset compiles; discovery/loading/ABI still pending |
 | Phase 4 | 🔄 In Progress | Continue Watching done; discovery/search/details/bookmarks still pending |
 | Phase 5 | 🔄 In Progress | Navigation shell exists; screens still mostly placeholders |
 | Phase 6 | 🔄 In Progress | VLC/libmpv adapter scaffolds exist; no verified end-to-end playback integration |
@@ -468,11 +469,11 @@ Following the specification in DOC.md sections 13-20.
 
 ## Immediate Next Steps (Atomic Tasks)
 
-1. **Phase 3.1** - Port upstream `library` API source as JVM-safe module content (start with common/jvm sources, adapt build; keep Android/web out).
+1. **Phase 3.3-3.4** - Implement minimal plugin discovery/loading path for JVM plugin JARs using the ported library API (classloader isolation + safe failure).
 2. **Phase 4.1-4.3** - Wire a fake/demo `ContentProvider` into Home/Search UI using the new shared contracts.
 3. **Phase 5.2/5.3** - Flesh out Home/Search placeholders into real screens backed by shared contracts.
 4. **Phase 6.4** - Wire playback adapter selection + source-selection contract (no native packaging claims without verification).
-5. **Phase 2.4** - Add settings migration/change listeners only when real settings keys exist.
+5. **Phase 3.1 follow-up** - Add ABI checks / runtime validation against a real extension.
 4. **Phase 5.1/5.7** - Add minimal desktop navigation shell (Home/Continue Watching/Settings placeholders) so new features have a place to land.
 5. **Phase 6.4** - Wire playback adapter selection + source-selection contract (no native packaging claims without verification).
 6. **Phase 6.2/6.3** - Create a minimal playback proof-of-concept path behind the factory (only when native libmpv/vlc libs are available).
