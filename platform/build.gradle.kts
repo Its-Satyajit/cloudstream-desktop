@@ -16,10 +16,11 @@ dependencies {
     implementation(project(":shared"))
     implementation(libs.kotlin.stdlib)
     implementation(libs.kotlinx.coroutines.core)
-    
+    implementation(libs.kotlinx.coroutines.flow)
+
     // Platform-specific dependencies will be added here
     // e.g., libmpv bindings, VLC bindings, file system APIs
-    
+
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.junit)
 }
