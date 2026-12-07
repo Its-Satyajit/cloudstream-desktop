@@ -48,8 +48,8 @@
 - [x] Implement LibmpvMediaPlayer stub (placeholder)
 - [x] Update settings.gradle.kts to match actual structure
 - [x] Create MediaPlaybackAdapter interface specification
-- [ ] Create NotificationAdapter interface
-- [ ] Research libmpv native dependencies
+- [x] Create NotificationAdapter interface
+- [x] Research libmpv native dependencies
 - [ ] Investigate VLC as fallback option
 
 ### Git Repository Management ✓
@@ -69,7 +69,7 @@
 - [x] Create desktop UI for continue watching screen
 - [x] Create platform/ module for adapters
 - [x] Create MediaPlayer interface (completed)
-- [ ] Create NotificationAdapter interface
+- [x] Create NotificationAdapter interface
 - [ ] Add unit tests for Continue Watching feature
 
 ### Media Backend Investigation (ADR-0006) ✓ COMPLETED
