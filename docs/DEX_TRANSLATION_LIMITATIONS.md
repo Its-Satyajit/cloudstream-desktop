@@ -45,3 +45,8 @@ Experimental only. Based on `kksimp/dex2jvm` local build and two official CloudS
 - Cache is invalidated by source hash + converter identity/version/command.
 - Adapter is opt-in, default disabled, requires trusted local source root, and warns about no OS sandbox.
 - Real Dailymotion/InternetArchive conversion+execution through adapter is gated by external converter/artifacts; CI runs only local fake-converter/unit tests.
+
+## M3.2 preflight finding
+
+- **False positive (fixed):** `DexCompatibilityPreflight` initially flagged all `Ldalvik/` refs, which matched normal DEX metadata annotations (`dalvik.annotation.EnclosingClass/InnerClass/Signature/...`) present in the real Dailymotion/InternetArchive extensions. This rejected known-good extensions. Fix: allow `dalvik.annotation.*` metadata; continue flagging `dalvik.system.*`/`dalvik.bytecode.*`.
+- **Residual risk:** preflight is string/prefix based over DEX string table; it may miss runtime-computed refs and may still over-flag benign but unusual classes. Treat as compatibility filter only.

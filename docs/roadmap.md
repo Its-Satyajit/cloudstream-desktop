@@ -13,3 +13,11 @@ Primary execution roadmap: `.scratch/engineering-roadmap/atom-task-list.md`.
 ## M3.2 recommendation
 
 Run gated real-artifact adapter validation in controlled env (Dailymotion/InternetArchive) with converter present; then expand preflight corpus (more official extensions, negative fixtures) and design OS-isolated plugin worker process before any default/remote enablement.
+
+## M3.2 status
+
+- Reproduced M3.1 gated adapter test with real dex2jvm + real official Dailymotion/InternetArchive `.cs3` artifacts: **PASS** (`docs/M3_2_REPRODUCIBILITY_REPORT.md`).
+- Compatibility matrix updated with evidence-based classes A-F and sample disclosure (2/5 inspected fully executed; 100% of that small non-representative sample).
+- Preflight false positive found/fixed (`dalvik.annotation.*` metadata). Regression covered by existing tests still green.
+- Security design investigation documented (`docs/PLUGIN_WORKER_SECURITY_DESIGN.md`); no worker implemented.
+- Still blocked: OS sandboxed worker, broader corpus execution, WebView/Android-resource/multidex cases, production opt-in UX/policy, no remote auto-install.

@@ -15,7 +15,8 @@ class DexCompatibilityPreflight(
     private val forbiddenPrefixes = listOf(
         "Landroid/",
         "Landroidx/",
-        "Ldalvik/",
+        "Ldalvik/system/",
+        "Ldalvik/bytecode/",
         "Lcom/google/android/",
     )
     private val forbiddenExact = listOf(
