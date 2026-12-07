@@ -365,6 +365,7 @@ class WorkerProcessManager(
             WorkerExecutionMode.UNSANDBOXED_DEVELOPMENT_TEST -> UnsandboxedWorkerLauncher
             WorkerExecutionMode.LINUX_BUBBLEWRAP_SANDBOXED -> LinuxBubblewrapWorkerLauncher()
             WorkerExecutionMode.LINUX_BUBBLEWRAP_RESOURCE_LIMITED -> SystemdResourceLimitedLauncher()
+            WorkerExecutionMode.LINUX_BUBBLEWRAP_LANDLOCKED -> LinuxLandlockWorkerLauncher()
         }
         // Fail closed: secure mode must not silently downgrade.
         if (config.executionMode == WorkerExecutionMode.LINUX_BUBBLEWRAP_SANDBOXED &&
@@ -376,6 +377,11 @@ class WorkerProcessManager(
             launcher.mode != WorkerExecutionMode.LINUX_BUBBLEWRAP_RESOURCE_LIMITED
         ) {
             throw WorkerProcessException("Resource-limited sandbox mode requested but launcher is ${launcher.mode}")
+        }
+        if (config.executionMode == WorkerExecutionMode.LINUX_BUBBLEWRAP_LANDLOCKED &&
+            launcher.mode != WorkerExecutionMode.LINUX_BUBBLEWRAP_LANDLOCKED
+        ) {
+            throw WorkerProcessException("Landlock sandbox mode requested but launcher is ${launcher.mode}")
         }
         return launcher
     }
@@ -492,6 +498,7 @@ class WorkerProcessManager(
                 WorkerExecutionMode.UNSANDBOXED_DEVELOPMENT_TEST -> UnsandboxedWorkerLauncher
                 WorkerExecutionMode.LINUX_BUBBLEWRAP_SANDBOXED -> LinuxBubblewrapWorkerLauncher()
                 WorkerExecutionMode.LINUX_BUBBLEWRAP_RESOURCE_LIMITED -> SystemdResourceLimitedLauncher()
+                WorkerExecutionMode.LINUX_BUBBLEWRAP_LANDLOCKED -> LinuxLandlockWorkerLauncher()
             }
             runCatching { launcher.cleanup(prepared) }
         }

@@ -62,6 +62,10 @@ int main(int argc, char **argv) {
 #ifdef LANDLOCK_ACCESS_FS_TRUNCATE
     if (abi >= 3) { access_ro |= LANDLOCK_ACCESS_FS_TRUNCATE; access_rw |= LANDLOCK_ACCESS_FS_TRUNCATE; }
 #endif
+    /* ABI5 adds IOCTL_DEV; ABI9 adds RESOLVE_UNIX etc. Only include rights known to headers+ABI. */
+#ifdef LANDLOCK_ACCESS_FS_IOCTL_DEV
+    if (abi >= 5) { access_ro |= LANDLOCK_ACCESS_FS_IOCTL_DEV; access_rw |= LANDLOCK_ACCESS_FS_IOCTL_DEV; }
+#endif
     struct landlock_ruleset_attr ruleset_attr = {0};
     ruleset_attr.handled_access_fs = access_rw;
     int ruleset_fd = landlock_create_ruleset(&ruleset_attr, sizeof(ruleset_attr), 0);
@@ -79,6 +83,10 @@ int main(int argc, char **argv) {
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) die("prctl no_new_privs failed");
     if (landlock_restrict_self(ruleset_fd, 0) != 0) die("restrict_self failed");
     close(ruleset_fd);
+    /* Close inherited descriptors except stdin/stdout/stderr. */
+    long maxfd = sysconf(_SC_OPEN_MAX);
+    if (maxfd < 0) maxfd = 1024;
+    for (int fd = 3; fd < maxfd; fd++) close(fd);
     execvp(argv[cmd_idx], &argv[cmd_idx]);
     die("execvp failed");
 }
