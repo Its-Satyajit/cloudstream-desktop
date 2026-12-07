@@ -7,6 +7,7 @@ import java.nio.file.Path
 enum class WorkerExecutionMode {
     UNSANDBOXED_DEVELOPMENT_TEST,
     LINUX_BUBBLEWRAP_SANDBOXED,
+    LINUX_BUBBLEWRAP_RESOURCE_LIMITED,
 }
 
 data class SandboxProfile(

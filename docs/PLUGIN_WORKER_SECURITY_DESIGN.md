@@ -130,3 +130,10 @@ Not enforced/available:
 - Seccomp filter not implemented for JVM.
 - No network mediation/proxy (no-network only).
 - No cgroup/resource limits, no signed/trusted artifact policy, no DEX conversion isolation.
+
+## M3.3d status (hardening reassessment)
+
+- Landlock: previous file-based detection was incorrect. Syscall probe (`landlock_create_ruleset(..., LANDLOCK_CREATE_RULESET_VERSION)`) reports **ABI 11 supported** on CachyOS Linux 7.3.7. Pre-exec helper prototype added (`scripts/landlock_exec.c`); **not wired/enforced in default runtime**.
+- Cgroups v2/systemd: cgroup2 present; user controllers include cpu/io/memory/pids; `systemd-run --user --scope` resource props probe OK. `SystemdResourceLimitedLauncher` added (fail-closed probe). Full exhaustion-enforcement tests still limited.
+- Network: deny-all `--unshare-net` remains; loopback isolation verified earlier; broader LAN/external/DNS/IPv6 matrix not fully automated.
+- Seccomp: deferred.

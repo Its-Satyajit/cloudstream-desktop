@@ -36,6 +36,10 @@ Run gated real-artifact adapter validation in controlled env (Dailymotion/Intern
   - Real bwrap launch (`bubblewrap 0.13.1`) with namespaces user/mount/pid/ipc/uts/net, --die-with-parent, --new-session, --disable-userns, --clearenv allowlist, read-only /usr+classpath+staged artifact mounts, sandbox-only writable dirs, no-network (--unshare-net).
   - Secure mode fail-closed (missing bwrap/probe failure => no unsandboxed fallback).
   - Validated on CachyOS Linux 7.3.7 (unprivileged userns enabled): sandboxed fixture load+search works, host sentinel not created, read-only mount protected, loopback connect denied, IPC works.
-- **Classification:** process separation + Linux namespace/mount/network isolation prototype implemented for controlled local fixtures; **not a complete security sandbox**.
-- Not implemented/enforced: Landlock (ABI unavailable on test system), seccomp JVM filter, cgroup/resource limits, network mediation/proxy, signed/trusted artifact policy, DEX conversion isolation, genuine mid-operation cancellation, Windows/macOS sandboxing, untrusted extension execution.
+- M3.3d (this branch head): hardening reassessment.
+  - Landlock corrected: syscall probe shows **ABI 11 available** on test machine (previous `/sys/kernel/security/landlock/abi_version` check was insufficient). Pre-exec helper prototyped, not wired/enforced by default.
+  - Cgroups v2 available (`cgroup2fs`, user cpu/io/memory/pids controllers); `systemd-run --user --scope` resource limits probe OK. Added `SystemdResourceLimitedLauncher` (fail-closed).
+  - Network remains deny-all via netns; loopback verified; full LAN/external/DNS/IPv6 matrix still incomplete.
+- **Classification:** process separation + Linux namespace/mount/network isolation prototype + resource-limit launcher prototype; **not a complete security sandbox**.
+- Not implemented/enforced: Landlock runtime enforcement, seccomp JVM filter, full cgroup exhaustion tests, network mediation/proxy, signed/trusted artifact policy, DEX conversion isolation, genuine mid-operation cancellation, Windows/macOS sandboxing, untrusted extension execution.
 - Still blocked before untrusted/community execution: Landlock/seccomp hardening where available, host-mediated network capability, artifact trust/verification, DEX conversion isolation, resource limits, broader security review, WebView/Android-resource/multidex cases, production opt-in UX/policy, no remote auto-install.

@@ -364,12 +364,18 @@ class WorkerProcessManager(
         val launcher = config.sandboxLauncher ?: when (config.executionMode) {
             WorkerExecutionMode.UNSANDBOXED_DEVELOPMENT_TEST -> UnsandboxedWorkerLauncher
             WorkerExecutionMode.LINUX_BUBBLEWRAP_SANDBOXED -> LinuxBubblewrapWorkerLauncher()
+            WorkerExecutionMode.LINUX_BUBBLEWRAP_RESOURCE_LIMITED -> SystemdResourceLimitedLauncher()
         }
         // Fail closed: secure mode must not silently downgrade.
         if (config.executionMode == WorkerExecutionMode.LINUX_BUBBLEWRAP_SANDBOXED &&
             launcher.mode != WorkerExecutionMode.LINUX_BUBBLEWRAP_SANDBOXED
         ) {
             throw WorkerProcessException("Secure sandbox mode requested but launcher is ${launcher.mode}")
+        }
+        if (config.executionMode == WorkerExecutionMode.LINUX_BUBBLEWRAP_RESOURCE_LIMITED &&
+            launcher.mode != WorkerExecutionMode.LINUX_BUBBLEWRAP_RESOURCE_LIMITED
+        ) {
+            throw WorkerProcessException("Resource-limited sandbox mode requested but launcher is ${launcher.mode}")
         }
         return launcher
     }
@@ -485,6 +491,7 @@ class WorkerProcessManager(
             val launcher = config.sandboxLauncher ?: when (config.executionMode) {
                 WorkerExecutionMode.UNSANDBOXED_DEVELOPMENT_TEST -> UnsandboxedWorkerLauncher
                 WorkerExecutionMode.LINUX_BUBBLEWRAP_SANDBOXED -> LinuxBubblewrapWorkerLauncher()
+                WorkerExecutionMode.LINUX_BUBBLEWRAP_RESOURCE_LIMITED -> SystemdResourceLimitedLauncher()
             }
             runCatching { launcher.cleanup(prepared) }
         }
