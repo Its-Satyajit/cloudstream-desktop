@@ -1,0 +1,39 @@
+# DEX Translation Limitations (dex2jvm spike)
+
+Experimental only. Based on `kksimp/dex2jvm` local build and two official CloudStream extensions.
+
+## Observed
+
+- **Translated class count differs:** Dailymotion 13->14, InternetArchive 23->33. Extra classes were `$$ExternalSyntheticLambda*` only; no original classes missing.
+- **Synthetic/metadata shape may differ** from original JVM companion jars. Equality of runtime behavior was validated only for specific provider operations.
+- **No Android API refs** were observed in these two extensions, but dex2jvm bundles Android API hierarchy index (4946 classes) for resolution; this does not provide Android runtime behavior.
+- **JVM verification/load != semantic equivalence.** Dalvik/ART behaviors can differ (dex2jvm docs note monitor/lock identity differences; other semantics may differ).
+
+## Not validated / risky
+
+- Multi-dex `.cs3` packages.
+- DEX versions other than observed 035.
+- Extensions requiring Android `Context`, `Resources`, `AssetManager`, `SharedPreferences`, content providers, system services.
+- Extensions using Android WebView (`WebViewResolver` JVM is explicit unsupported stub).
+- Android networking stacks / platform-specific APIs.
+- Native libraries (`.so`) — none observed, but translator cannot provide them.
+- Resource-bearing extensions (`requiresResources:true`).
+- Extensions with obfuscation/R8 patterns beyond those seen.
+- Static initializers with Android/runtime assumptions.
+- Reflection on Android framework classes.
+- Service/provider registration beyond `BasePlugin.load()`/`registerMainAPI`.
+- Long-running behavior, concurrency, lifecycle, cancellation.
+
+## Operational limitations
+
+- dex2jvm cloned/built from GitHub (supply-chain trust/reproducibility concern). License Apache-2.0 but must be reviewed before redistribution/use.
+- No robust in-repo semantic test suite in dex2jvm for this use case.
+- Conversion output should be treated as untrusted code; URLClassLoader provides no OS sandbox and Java SecurityManager is not a supported sandbox.
+- Translated jar lacks manifest.json (same as .cs3 extraction path); manifest must come from `.cs3` sidecar/repo metadata.
+- Do not claim general `.cs3` compatibility from two BasePlugin-only extensions.
+
+## Security
+
+- Plugins are untrusted code. URLClassLoader isolates classes, not permissions.
+- Translation adds a build-time codegen step; compromised translator or malicious DEX can produce malicious JVM bytecode.
+- Run only in isolated process/user/container with least privilege; never auto-enable for downloaded plugins without explicit trust decision.
