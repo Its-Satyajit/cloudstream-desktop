@@ -264,25 +264,24 @@ class WorkerCgroupResourceTest {
         val maxEventsObserved = samples.mapNotNull { Regex("max (\\d+)").find(it)?.groupValues?.get(1)?.toLongOrNull() }.maxOrNull() ?: 0L
         val maxEventsAfter = eventsAfter.lineSequence().firstOrNull { it.startsWith("max ") }?.substringAfter(" ")?.toLongOrNull() ?: 0L
         val maxEvents = maxOf(maxEventsObserved, maxEventsAfter)
-        println("M3.3g2 pids.max=$pidsMax before=$pidsCurrentBefore after=$pidsCurrentAfter peak=$pidsPeak maxObservedCurrent=$maxObservedCurrent")
-        println("M3.3g2 pids.events before={$eventsBefore} after={$eventsAfter} maxObserved=$maxEventsObserved")
-        println("M3.3g2 thread spawn result: $result")
-        println("M3.3g2 pids samples=${samples.takeLast(8)}")
+        println("M3.3i pids.max=$pidsMax before=$pidsCurrentBefore after=$pidsCurrentAfter peak=$pidsPeak maxObservedCurrent=$maxObservedCurrent")
+        println("M3.3i pids.events before={$eventsBefore} after={$eventsAfter} maxObserved=$maxEventsObserved")
+        println("M3.3i thread spawn result: $result")
+        println("M3.3i pids samples=${samples.takeLast(8)}")
 
         val started = Regex("THREADS:(\\d+)").find(result)?.groupValues?.get(1)?.toIntOrNull()
-        // Evidence: pids.events max counter increased while scope existed (strongest), OR worker stayed alive and reported bounded thread count.
-        val evidenceMax = maxEvents > maxEventsBefore
-        val evidenceBoundedAlive = started != null && started < 220 && result.startsWith("OK:")
-        val observedPressure = (maxObservedCurrent ?: 0) >= 60 // worker cgroup saw substantial thread growth under configured limit
-        assertTrue(evidenceMax || evidenceBoundedAlive || observedPressure,
-            "expected task-limit pressure evidence; started=$started result=$result maxEventsBefore=$maxEventsBefore maxEvents=$maxEvents maxObservedCurrent=$maxObservedCurrent samples=${samples.takeLast(5)}")
-        if (!evidenceMax) {
-            println("M3.3h NOTE: pids.events max did NOT increase (maxEventsBefore=$maxEventsBefore maxEvents=$maxEvents). Kernel pids.max-hit NOT proven; worker crashed under pressure before/without max event. result=$result")
-        }
-        if (result.startsWith("ERR:")) {
-            println("M3.3h NOTE: worker IPC corrupted under task pressure (invalid frame) - limitation recorded, not pids.max proof: $result")
-        }
-        runCatching { mgr.shutdown() }
+        val failed = Regex("FAILED:(\\d+)").find(result)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val maxEventsDelta = maxEvents > maxEventsBefore
+        // A: IPC must survive thread pressure (no invalid frame / no corruption). 
+        assertTrue(result.startsWith("OK:THREADS:"), "worker IPC corrupted or did not return valid response under thread pressure: $result")
+        // B: kernel evidence of pids limit hit.
+        assertTrue(maxEventsDelta, "expected pids.events max to increase (kernel task-limit hit); maxEventsBefore=$maxEventsBefore maxEvents=$maxEvents samples=${samples.takeLast(5)}")
+        assertTrue((maxObservedCurrent ?: 0) >= 80, "expected pids.current near configured limit; maxObservedCurrent=$maxObservedCurrent")
+        assertTrue((started ?: 0) > 0 && (started ?: 0) < 220, "expected bounded thread creation, started=$started result=$result")
+        assertTrue(failed > 0, "expected thread creation failures at limit, result=$result")
+        // Worker stayed alive enough to answer and remains shutdown-clean.
+        mgr.shutdown()
+        assertFalse(mgr.isAlive())
     }
 
     @Test

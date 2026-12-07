@@ -140,9 +140,14 @@ class WorkerProcessManager(
         transition(WorkerProcessState.NOT_STARTED, WorkerProcessState.STARTING)
         try {
             val launcher = resolveLauncher()
+            // shortcut: force JVM UL warnings to stderr so fd1 stays protocol-only (see M3.3i IPC corruption).
+            val base = mutableListOf<String>()
+            if (config.jvmArgs.none { it.startsWith("-Xlog") }) base += "-Xlog:all=warning:stderr"
+            if (config.jvmArgs.none { it.startsWith("--enable-native-access") }) base += "--enable-native-access=ALL-UNNAMED"
+            val effectiveJvmArgs = base + config.jvmArgs
             val prepared = launcher.prepare(
                 javaCommand = config.javaCommand,
-                jvmArgs = config.jvmArgs,
+                jvmArgs = effectiveJvmArgs,
                 classpath = config.classpath,
                 mainClass = config.mainClass,
                 programArgs = config.programArgs,
@@ -359,6 +364,10 @@ class WorkerProcessManager(
         val cp = config.classpath.joinToString(File.pathSeparator)
         val cmd = mutableListOf<String>()
         cmd += config.javaCommand
+        // shortcut: force JVM UL warnings to stderr so fd1 stays protocol-only (see M3.3i IPC corruption).
+        if (config.jvmArgs.none { it.startsWith("-Xlog") }) {
+            cmd += "-Xlog:all=warning:stderr"
+        }
         cmd += config.jvmArgs
         cmd += listOf("-cp", cp, config.mainClass)
         cmd += config.programArgs

@@ -22,10 +22,39 @@ import java.util.concurrent.atomic.AtomicReference
  * Protocol: length-prefixed JSON frames over stdin/stdout.
  * All diagnostic logs go to stderr. stdout is protocol-only.
  */
+
+/**
+ * Moves the protocol output to a dup'd fd and redirects fd 1 -> fd 2.
+ * This prevents JVM/native code from corrupting the stdout IPC stream.
+ * Falls back to original stdout when dup/dup2 is unavailable.
+ */
+private fun installProtocolStdout(): java.io.PrintStream {
+    val originalOut = System.out
+    return try {
+        // Capture the stdout pipe before redirecting fd1.
+        val protoOut = java.io.PrintStream(java.io.FileOutputStream("/proc/self/fd/1"), true, Charsets.UTF_8)
+        val linker = java.lang.foreign.Linker.nativeLinker()
+        val dup2 = linker.downcallHandle(
+            linker.defaultLookup().find("dup2").get(),
+            java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT)
+        )
+        val r = (dup2.invokeWithArguments(2, 1) as Int) // fd1 -> fd2
+        if (r < 0) {
+            runCatching { protoOut.close() }
+            return originalOut
+        }
+        protoOut
+    } catch (t: Throwable) {
+        try { System.err.println("worker: installProtocolStdout failed: ${t.message}") } catch (_: Throwable) {}
+        originalOut
+    }
+}
 fun main(args: Array<String>) {
     // Reserve real stdout for protocol frames only. Redirect System.out to stderr so
     // plugin/library println() calls cannot corrupt the IPC stream.
-    val protocolOut = System.out
+    // Also dup fd1 to a dedicated protocol fd and point fd1->fd2 so JVM/native writes
+    // to stdout cannot corrupt the framed IPC stream (M3.3i).
+    val protocolOut = installProtocolStdout()
     runCatching { System.setOut(java.io.PrintStream(System.err, true, Charsets.UTF_8)) }
 
     val fixtureRoot = args.asList().windowed(2, 2, partialWindows = false)
@@ -77,6 +106,10 @@ class WorkerApp(
     fun run(): Int {
         if (!stateRef.compareAndSet(WorkerState.NOT_STARTED, WorkerState.STARTING)) {
             return 2
+        }
+        runCatching {
+            val args = java.lang.management.ManagementFactory.getRuntimeMXBean().inputArguments
+            log("worker: jvmArgs=$args")
         }
         try {
             // Expect HELLO as the first frame.
