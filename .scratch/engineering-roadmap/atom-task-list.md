@@ -175,7 +175,7 @@ Following the specification in DOC.md sections 13-20.
 - [x] Record upstream `.cs3`/DEX investigation (`docs/plugin-runtime-investigation.md`, ADR-0012)
 - [ ] Integrate cs-repos remote fetch for plugin lists (blocked by network/download wiring)
 - [ ] Parse/cache remote repository data (blocked by network/download wiring)
-- [ ] Real `.cs3` ecosystem discovery/download (BLOCKED: ADR-0012 runtime strategy + DEX/Android-compat decision)
+- [ ] Real `.cs3` ecosystem discovery/download (BLOCKED: Android-compat runtime + remote download wiring)
 
 ### Task 3.4: Implement plugin loading
 - [x] Design classloader isolation (URLClassLoader per plugin, parent = BasePlugin classloader)
@@ -183,14 +183,14 @@ Following the specification in DOC.md sections 13-20.
 - [x] Add safe failure reporting (per-plugin PluginLoadResult.Success/Failure, no crash on bad jars)
 - [x] Add unit tests for discovery/failure isolation (`JvmPluginLoaderTest`)
 - [ ] Handle dependency resolution
-- [ ] Support real upstream `.cs3` loading (BLOCKED: ADR-0012; upstream uses DEX + `PathClassLoader` + Android Context/Resources)
+- [ ] Support real upstream `.cs3` loading (BLOCKED: Android-compat runtime; upstream uses DEX + `PathClassLoader` + Android Context/Resources)
 
 ### Task 3.5: Implement lifecycle handling
 - [x] Plugin initialization sequence (filename set + `load()` called)
 - [x] Plugin shutdown/cleanup (`LoadedPlugin.close()` calls `beforeUnload()` + closes URLClassLoader; `PluginManager.unloadAll()`)
 - [x] Error isolation per plugin (exceptions captured as Failure)
 - [ ] Full runtime registration/unregistration with upstream PluginManager APIs
-- [ ] Android `Plugin.load(Context)` / resources lifecycle compatibility (BLOCKED: ADR-0012 runtime strategy)
+- [ ] Android `Plugin.load(Context)` / resources lifecycle compatibility (BLOCKED: Android-compat runtime)
 
 ### Task 3.6: Implement error reporting
 - [x] Plugin load failure handling (structured Failure result)
@@ -198,14 +198,14 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Runtime error reporting
 
 ### Task 3.7: Test official extensions
-- [ ] **GATE (ADR-0012):** choose plugin-runtime strategy (JVM-only / Android-compat DEX / hybrid) before claiming upstream `.cs3` compatibility
+- [x] **GATE (ADR-0012, accepted hybrid):** JVM-bytecode `.jar` fixture loader supported now; real upstream `.cs3` compatibility remains blocked until Android-compat DEX/Context/Resources/WebView runtime is implemented and validated
 - [ ] Select representative JVM-compatible plugins (BLOCKED: real artifacts/compatibility proof)
 - [ ] Test provider implementations (BLOCKED)
 - [ ] Verify extraction functionality (BLOCKED)
 
 ### Task 3.8: Document unsupported APIs
 - [x] Record known Android-only/runtime gaps from investigation (Context/Resources/PathClassLoader DEX/WebViewResolver JVM stub; see ADR-0012 + `docs/plugin-runtime-investigation.md`)
-- [ ] Document replacement strategies per chosen runtime strategy (BLOCKED: ADR-0012 decision)
+- [ ] Document replacement strategies for Android-compat runtime (BLOCKED: runtime implementation + real artifacts)
 - [ ] Create compatibility matrix (BLOCKED: real artifacts/runtime strategy)
 
 ---

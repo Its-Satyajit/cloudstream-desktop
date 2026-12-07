@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (gates Phase 3.3/3.7)
+Accepted (2026-12-07). Gates Phase 3.3/3.7 real-ecosystem claims.
 
 ## Context
 
@@ -21,31 +21,29 @@ Evidence (vendored upstream v4.9.1 / testplugins):
 
 ## Decision
 
-Do **not** claim real upstream `.cs3` plugin compatibility until an explicit runtime strategy is selected and validated.
+Adopt **Option 3 (Hybrid)**:
 
-Current desktop `JvmPluginLoader` (URLClassLoader, JVM jar, BasePlugin-only) is classified as a **local development/fixture loader**, not upstream ecosystem compatibility.
+1. **Now (implemented):** keep `JvmPluginLoader` as a local development/fixture loader for JVM-bytecode `.jar` plugins compiled against the ported `BasePlugin` API. It must fail clearly for `.cs3`/`.zip` Android/DEX packages (implemented).
+2. **Real upstream `.cs3` compatibility (future, blocked):** requires a separate Android-compat runtime path (DEX classloading + manifest handling + Android `Context`/`Resources` shims + WebView backend decision). This is not implemented.
+3. **Non-goal for now:** claiming upstream ecosystem compatibility from the JVM jar loader alone.
 
-A follow-up ADR/decision must choose one:
-
-1. **JVM-only desktop plugins (limited):** support only plugins compiled as JVM bytecode against ported library API. Fast, but incompatible with existing Android `.cs3` ecosystem.
-2. **Android-compat runtime (high effort):** run DEX/APK `.cs3` packages with Android compatibility shims (classloader, Context/Resources, selected Android APIs). Highest compatibility, highest risk.
-3. **Hybrid:** JVM fixtures/local plugins now; Android `.cs3` compatibility behind an explicit adapter/runtime later.
+Do **not** mark real upstream `.cs3` plugin compatibility complete until the Android-compat runtime exists and is validated against real artifacts.
 
 ## Consequences
 
 ### Positive
-- Prevents false "plugin compatible" claims.
-- Makes Phase 3.3/3.7 validation criteria explicit.
-- Aligns desktop runtime work with actual upstream artifact format.
+- Unblocks local plugin development/testing with JVM fixtures.
+- Makes runtime boundary explicit and prevents false compatibility claims.
+- Preserves a path to real `.cs3` support without rewriting the local loader.
 
 ### Negative
-- Real ecosystem plugin support is blocked pending runtime strategy and artifacts.
-- May require significant Android-compat infrastructure or a new desktop plugin distribution.
+- Existing upstream `.cs3` ecosystem remains unsupported on desktop until Android-compat runtime is built.
+- Android-compat runtime is high-risk/high-effort (DEX, Context, Resources, WebView, Android API surface).
 
 ## Gate
 
-Phase 3.3/3.7 must not be marked complete for real upstream extensions until:
+Phase 3.3/3.7 real-ecosystem claims remain blocked until:
 
-- runtime strategy (1/2/3) is accepted;
-- a real `.cs3` fixture/artifact is tested;
+- Android-compat `.cs3` runtime path is implemented (or an alternative accepted);
+- a real `.cs3` fixture/artifact is tested end-to-end;
 - required Android/WebView dependencies are either supported or explicitly rejected per plugin.
