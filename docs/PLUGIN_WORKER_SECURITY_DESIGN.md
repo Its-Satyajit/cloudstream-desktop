@@ -147,3 +147,8 @@ Not enforced/available:
 
 - `LINUX_BUBBLEWRAP_RESOURCE_LIMITED` verified at integration-test level for configured limits, CPU throttling accounting, and memory.max event evidence.
 - Gaps: no OOM-kill event capture, no clean pids.events max capture on crash path, no scope-cleanup verification for all failure modes.
+
+## M3.3g3 (Network verification)
+
+- Netns isolation verified for loopback/LAN/external IPv4 literal, loopback/external IPv6 literal, DNS UDP/TCP literal, and interface/route isolation (lo-only).
+- UNVERIFIED: host LAN IPv6 (no host IPv6 address in test env).

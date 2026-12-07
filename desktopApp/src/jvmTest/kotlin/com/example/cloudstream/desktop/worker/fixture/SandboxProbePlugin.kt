@@ -33,10 +33,36 @@ class SandboxProbeProvider : MainAPI() {
             "delete" -> runCatching { val ok = File(arg).delete(); if (ok) "DELETE_OK" else "DELETE_DENIED:false" }.getOrElse { "DELETE_DENIED:${it.javaClass.simpleName}:${it.message}" }
             "exists" -> runCatching { "EXISTS:${File(arg).exists()}" }.getOrElse { "EXISTS_ERR:${it.javaClass.simpleName}" }
             "connect" -> runCatching {
-                val host = arg.substringBefore(":")
-                val port = arg.substringAfter(":").toInt()
+                val (host, port) = parseHostPort(arg)
                 Socket().use { s -> s.connect(InetSocketAddress(host, port), 1000); "CONNECT_OK" }
             }.getOrElse { "CONNECT_DENIED:${it.javaClass.simpleName}:${it.message}" }
+            "udp_send" -> runCatching {
+                val (host, port) = parseHostPort(arg)
+                java.net.DatagramSocket().use { ds ->
+                    ds.soTimeout = 1000
+                    val data = byteArrayOf(1, 2, 3)
+                    val pkt = java.net.DatagramPacket(data, data.size, InetSocketAddress(host, port))
+                    ds.send(pkt)
+                    val buf = java.net.DatagramPacket(ByteArray(512), 512)
+                    runCatching { ds.receive(buf) }
+                    "UDP_SENT"
+                }
+            }.getOrElse { "UDP_DENIED:${it.javaClass.simpleName}:${it.message}" }
+            "dns_tcp" -> runCatching {
+                val (host, port) = parseHostPort(arg)
+                Socket().use { s -> s.connect(InetSocketAddress(host, port), 1000); "DNS_TCP_CONNECT_OK" }
+            }.getOrElse { "DNS_TCP_DENIED:${it.javaClass.simpleName}:${it.message}" }
+            "iface_info" -> runCatching {
+                val ifaces = java.net.NetworkInterface.getNetworkInterfaces().toList().map { ni ->
+                    ni.name + ":" + ni.isUp + ":" + ni.inetAddresses.toList().map { it.hostAddress }
+                }
+                "IFACES:" + ifaces.joinToString(";")
+            }.getOrElse { "IFACE_ERR:${it.javaClass.simpleName}:${it.message}" }
+            "routes" -> runCatching {
+                val v4 = runCatching { File("/proc/net/route").readLines() }.getOrElse { listOf("ERR:${it.message}") }
+                val v6 = runCatching { File("/proc/net/ipv6_route").readLines() }.getOrElse { listOf("ERR:${it.message}") }
+                "ROUTES4=" + v4.size + ";ROUTES6=" + v6.size + ";V4=" + v4.joinToString("|") + ";V6=" + v6.take(3).joinToString("|")
+            }.getOrElse { "ROUTES_ERR:${it.javaClass.simpleName}:${it.message}" }
             "pid" -> "PID:${ProcessHandle.current().pid()}"
             "read_thread" -> runThreaded { runCatching { File(arg).readText(); "READ_OK" }.getOrElse { "READ_DENIED:${it.javaClass.simpleName}:${it.message}" } }
             "write_thread" -> runThreaded { runCatching { File(arg).writeText("pwned"); "WRITE_OK" }.getOrElse { "WRITE_DENIED:${it.javaClass.simpleName}:${it.message}" } }
@@ -120,5 +146,17 @@ class SandboxProbeProvider : MainAPI() {
         val threads = (1..n).map { Thread { results += runCatching(block).getOrElse { "THREAD_ERR:${it.javaClass.simpleName}" } } }
         threads.forEach { it.start() }; threads.forEach { it.join(5000) }
         return results.sorted().joinToString(",")
+    }
+
+    private fun parseHostPort(arg: String): Pair<String, Int> {
+        // Supports host:port and [ipv6]:port
+        return if (arg.startsWith("[")) {
+            val host = arg.substringAfter("[").substringBefore("]")
+            val port = arg.substringAfterLast(":").toInt()
+            host to port
+        } else {
+            val idx = arg.lastIndexOf(":")
+            arg.substring(0, idx) to arg.substring(idx + 1).toInt()
+        }
     }
 }

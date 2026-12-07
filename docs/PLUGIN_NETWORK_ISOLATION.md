@@ -24,3 +24,16 @@ CloudStream extensions commonly need network access for catalog/search/stream re
 ## M3.3g1 Note
 
 No network behavior change. Existing netns deny-all remains; full M3.3g3 network matrix still pending.
+
+## M3.3g3 Verification
+
+`WorkerNetworkIsolationTest` (Linux bwrap netns) passed:
+- loopback IPv4 denied; loopback IPv6 denied (`[::1]:9` connection refused)
+- host LAN IPv4 denied (192.168.1.45:9 => Network is unreachable)
+- external IPv4 literal denied (1.1.1.1:443 => Network is unreachable)
+- external IPv6 literal denied ([2606:4700:4700::1111]:443 => Network is unreachable)
+- DNS UDP denied (1.1.1.1:53 => Network is unreachable)
+- DNS TCP denied (1.1.1.1:53 => Network is unreachable)
+- only `lo` interface visible; `/proc/net/route` header-only; IPv6 routes lo-only
+
+UNVERIFIED: host LAN IPv6 (no non-loopback IPv6 on host). No proxy mode added.

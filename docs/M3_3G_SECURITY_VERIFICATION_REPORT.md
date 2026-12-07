@@ -2,7 +2,7 @@
 
 Branch: `experiment/plugin-worker-m33`  
 Baseline: `7029a94` (M3.3f smoke validation)  
-Status: g1+g2 complete, g3 pending
+Status: g1+g2+g3 complete (with documented UNVERIFIED gaps)
 
 ## Environment (re-probed)
 
@@ -87,7 +87,39 @@ Status: g1+g2 complete, g3 pending
 
 ## M3.3g3 — Network isolation
 
-PENDING.
+### Implementation inspection
+
+- Network isolation remains bubblewrap netns (`--unshare-net`) in `LinuxBubblewrapWorkerLauncher`; no proxy/network-enabled mode added.
+- g3 tests use literal IPs and separate DNS UDP/TCP probes.
+
+### Tests (actual)
+
+`WorkerNetworkIsolationTest` (JUnit 5, Linux/bwrap gated): **8 PASS, 1 SKIP (UNVERIFIED)**.
+
+| Test | Result | Evidence |
+|---|---|---|
+| Host loopback IPv4 | PASS | connect to 127.0.0.1:<ephemeral> => `CONNECT_DENIED:*` |
+| Host LAN IPv4 | PASS | target 192.168.1.45:9 => `CONNECT_DENIED:SocketException:Network is unreachable` |
+| External IPv4 literal | PASS | 1.1.1.1:443 => `CONNECT_DENIED:SocketException:Network is unreachable` |
+| Host loopback IPv6 | PASS | [::1]:9 => `CONNECT_DENIED:ConnectException:Connection refused (connect failed)` |
+| Host LAN IPv6 | UNVERIFIED (SKIP) | no non-loopback IPv6 on host (`Assumption failed`) |
+| External IPv6 literal | PASS | [2606:4700:4700::1111]:443 => `CONNECT_DENIED:SocketException:Network is unreachable` |
+| DNS UDP | PASS | 1.1.1.1:53 UDP send => `UDP_DENIED:SocketException:Network is unreachable` |
+| DNS TCP | PASS | 1.1.1.1:53 TCP connect => `DNS_TCP_DENIED:SocketException:Network is unreachable` |
+| Host interfaces/routes not visible | PASS | interfaces: `lo:true:[0:0:0:0:0:0:0:1%lo, 127.0.0.1]` only; `/proc/net/route` header only (`ROUTES4=1`), `/proc/net/ipv6_route` lo-only entries (`ROUTES6=3`) |
+
+### g3 Assessment
+
+- Netns isolation blocks loopback/LAN/external IPv4 and external/loopback IPv6 attempts in this environment.
+- DNS UDP/TCP to literal external resolver IP denied.
+- Only loopback interface visible; no host IPv4 routes.
+
+### g3 Gaps / not fully verified
+
+- Host LAN IPv6 not tested (no host non-loopback IPv6 address).
+- No test from inside netns against an actual host-listening IPv6 LAN service.
+- No packet-capture proof; evidence is syscall-level connect/send failures + namespace interface/route view.
+- No proxy/controlled-endpoint exfiltration test beyond direct connect/send.
 
 ## Commands run
 
@@ -95,3 +127,4 @@ PENDING.
 - `./gradlew :desktopApp:test --tests WorkerLandlockEnforcementTest` => BUILD SUCCESSFUL
 - `./gradlew :plugin-worker:test :desktopApp:test --tests WorkerProcessManagerTest --tests WorkerPluginExecutionTest --tests WorkerSandboxLinuxTest --tests WorkerSecurityValidationTest --tests WorkerLandlockEnforcementTest --tests DexCompatibilityAdapterTest` => BUILD SUCCESSFUL (g1 regression)
 - `./gradlew :desktopApp:test --tests WorkerCgroupResourceTest` => BUILD SUCCESSFUL
+- `./gradlew :desktopApp:test --tests WorkerNetworkIsolationTest` => BUILD SUCCESSFUL (1 skipped: no non-loopback IPv6)

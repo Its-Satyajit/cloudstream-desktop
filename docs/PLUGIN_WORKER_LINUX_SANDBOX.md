@@ -51,3 +51,7 @@ Landlock mode (`LINUX_BUBBLEWRAP_LANDLOCKED`) verified at smoke+enforcement-test
 ## M3.3g2 Verification
 
 Resource-limited mode applies real cgroup2 limits via systemd transient scope (verified: memory.max/pids.max/cpu.max values). CPU throttling and memory.max events observed. Scope cleaned up after normal shutdown. Not fully verified: OOM-kill path, pids max-event capture, crash/timeout scope cleanup matrix.
+
+## M3.3g3 Verification
+
+Network netns matrix passed except LAN IPv6 (UNVERIFIED: no non-loopback IPv6 on host). Direct connect/send to loopback/LAN/external IPv4/IPv6 literals and DNS UDP/TCP denied; only lo visible.
