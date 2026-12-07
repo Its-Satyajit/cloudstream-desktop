@@ -119,4 +119,40 @@ class WorkerFdAuditTest {
             runCatching { close.invokeWithArguments(dirFd) }
         }
     }
+
+    private fun socketPair(): IntArray {
+        val linker = Linker.nativeLinker()
+        val socketpair = linker.downcallHandle(linker.defaultLookup().find("socketpair").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS))
+        Arena.ofConfined().use { arena ->
+            val fds = arena.allocate(8L)
+            val rc = socketpair.invokeWithArguments(1, 1, 0, fds) as Int
+            assertEquals(0, rc, "socketpair failed rc=$rc")
+            return intArrayOf(fds.getAtIndex(ValueLayout.JAVA_INT, 0), fds.getAtIndex(ValueLayout.JAVA_INT, 1))
+        }
+    }
+
+    @Test
+    fun `inherited unix socket and dir openat are not usable inside landlocked worker`() {
+        assumeLinux()
+        val hostDir = Files.createTempDirectory("fd-audit-dir2").toFile().also { tempDirs += it }
+        File(hostDir, "secret.txt").writeText("DIR_SECRET")
+        val O_RDONLY = 0
+        val dirFd = openRaw(hostDir, O_RDONLY)
+        val (sockA, sockB) = socketPair()
+        try {
+            val mgr = startLandlocked()
+            val dirOpenat = probe(mgr, "fd_openat_read", "$dirFd:secret.txt")
+            val sockExists = probe(mgr, "fd_exists", sockA.toString())
+            val sockState = probe(mgr, "fd_socket_send", sockA.toString())
+            println("M3.3j FD_AUDIT dirFd=$dirFd openat=$dirOpenat sockA=$sockA exists=$sockExists state=$sockState")
+            assertFalse(dirOpenat.contains("DIR_SECRET"), "openat/read via inherited dir fd must not leak: $dirOpenat")
+            assertFalse(sockExists == "FD:true", "inherited unix socket fd should not survive: $sockExists")
+            assertFalse(sockState.contains("exists=true"), "inherited unix socket fd must not be usable: $sockState")
+        } finally {
+            val close = Linker.nativeLinker().downcallHandle(Linker.nativeLinker().defaultLookup().find("close").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+            runCatching { close.invokeWithArguments(dirFd) }
+            runCatching { close.invokeWithArguments(sockA) }
+            runCatching { close.invokeWithArguments(sockB) }
+        }
+    }
 }

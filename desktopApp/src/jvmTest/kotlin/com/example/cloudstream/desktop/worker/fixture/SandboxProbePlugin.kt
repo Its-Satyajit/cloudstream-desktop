@@ -79,6 +79,21 @@ class SandboxProbeProvider : MainAPI() {
                 File("/proc/self/fd/$n").readText()
                 "FD_READ_OK"
             }.getOrElse { "FD_READ_DENIED:${it.javaClass.simpleName}:${it.message}" }
+            "fd_openat_read" -> runCatching {
+                val (fdStr, child) = arg.split(":", limit = 2)
+                // attempt to read child via inherited dir fd path
+                val txt = File("/proc/self/fd/${fdStr.toInt()}/$child").readText()
+                "FD_OPENAT_OK:$txt"
+            }.getOrElse { "FD_OPENAT_DENIED:${it.javaClass.simpleName}:${it.message}" }
+            "fd_socket_send" -> runCatching {
+                val n = arg.toInt()
+                // Best-effort: check if fd exists and try to write to /proc/self/fd/N (works for sockets as files sometimes)
+                val p = File("/proc/self/fd/$n")
+                val exists = p.exists()
+                val target = runCatching { p.canonicalPath }.getOrNull()
+                val canRead = runCatching { java.io.FileInputStream(p).use { it.read() }; true }.getOrDefault(false)
+                "FD_SOCKET:exists=$exists:target=$target:readable=$canRead"
+            }.getOrElse { "FD_SOCKET_ERR:${it.javaClass.simpleName}:${it.message}" }
             "alloc_mb_hold" -> runCatching {
                 val mb = arg.toInt()
                 val chunks = mutableListOf<ByteArray>()
