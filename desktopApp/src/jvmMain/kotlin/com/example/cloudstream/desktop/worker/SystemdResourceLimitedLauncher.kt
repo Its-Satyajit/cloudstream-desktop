@@ -13,6 +13,7 @@ class SystemdResourceLimitedLauncher(
     private val delegate: WorkerSandboxLauncher = LinuxBubblewrapWorkerLauncher(),
     private val limits: ResourceLimits = ResourceLimits(),
     private val systemdRunPath: String = resolveSystemdRun(),
+    private val unitName: String? = null,
 ) : WorkerSandboxLauncher {
 
     override val mode: WorkerExecutionMode = WorkerExecutionMode.LINUX_BUBBLEWRAP_RESOURCE_LIMITED
@@ -35,9 +36,11 @@ class SystemdResourceLimitedLauncher(
         // Probe that user scopes with resource props work.
         probeOrThrow(sd)
 
+        val unit = unitName ?: "cloudstream-worker-${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(8)}.scope"
         val wrapped = mutableListOf<String>()
         wrapped += sd.absolutePath
         wrapped += listOf("--user", "--scope", "--quiet", "--collect")
+        wrapped += listOf("--unit", unit)
         wrapped += listOf("-p", "MemoryMax=${limits.memoryMax}")
         wrapped += listOf("-p", "TasksMax=${limits.tasksMax}")
         wrapped += listOf("-p", "CPUQuota=${limits.cpuQuota}")
@@ -46,7 +49,8 @@ class SystemdResourceLimitedLauncher(
         return base.copy(
             command = wrapped,
             profile = base.profile.copy(id = "linux-bwrap-systemd-resource-limited", version = "m3.3d-v1"),
-            description = "bubblewrap+sandbox+systemd resource limits (${limits.memoryMax}, tasks=${limits.tasksMax}, cpu=${limits.cpuQuota})"
+            description = "bubblewrap+sandbox+systemd resource limits (${limits.memoryMax}, tasks=${limits.tasksMax}, cpu=${limits.cpuQuota}) unit=$unit",
+            scopeUnitName = unit,
         )
     }
 

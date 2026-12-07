@@ -23,6 +23,7 @@ data class PreparedSandboxCommand(
     val profile: SandboxProfile,
     val writableDir: Path,
     val description: String,
+    val scopeUnitName: String? = null,
 )
 
 interface WorkerSandboxLauncher {

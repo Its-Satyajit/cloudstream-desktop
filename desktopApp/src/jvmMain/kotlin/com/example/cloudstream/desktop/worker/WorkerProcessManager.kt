@@ -133,6 +133,8 @@ class WorkerProcessManager(
     /** Host OS PID of the launched worker process (may differ from sandbox-internal PID). */
     fun hostProcessPid(): Long? = process?.pid()
 
+    fun scopeUnitName(): String? = sandboxPrepared?.scopeUnitName
+
     fun stderrSnapshot(): List<String> = synchronized(stderrLock) { stderrLines.toList() }
 
     @Synchronized
