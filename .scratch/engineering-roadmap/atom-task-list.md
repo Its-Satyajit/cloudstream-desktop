@@ -158,6 +158,7 @@ Following the specification in DOC.md sections 13-20.
 - [x] Port upstream library tests (`commonTest` + `jvmTest`, 8 files) and validate on JVM (`./gradlew :library:jvmTest` PASS; 543 tests)
 - [x] Fix kotlinx-datetime 0.6.2 offset parsing compatibility in `Episode.addDate(String, format)` (upstream test expectation / no-offset -> system timezone)
 - [x] Confirm no remaining JVM-safe upstream `library/src` files unported (only `androidMain`/`webMain`/`webTest` remain; intentionally excluded for desktop JVM port)
+- [x] Confirm upstream `shared/`/`app/` are not directly portable as-is (Android/Mihon/Compose-Android coupling); desktop uses local `shared/` contracts + `desktopApp` shell instead
 - [ ] Add ABI compatibility checks (blocked: no real extension artifact/ABI baseline in repo)
 - [ ] Validate runtime/plugin-loading compatibility against real extensions (blocked)
 
