@@ -16,6 +16,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import com.example.cloudstream.bookmarks.BookmarkRepository
+import com.example.cloudstream.bookmarks.PersistedBookmarkRepository
+import com.example.cloudstream.desktop.storage.AppLogStore
 import com.example.cloudstream.desktop.storage.DesktopPaths
 import com.example.cloudstream.desktop.storage.FileWatchHistoryStorage
 import com.example.cloudstream.desktop.storage.JsonSettingsStore
@@ -23,9 +26,8 @@ import com.example.cloudstream.desktop.ui.BookmarksScreen
 import com.example.cloudstream.desktop.ui.ContinueWatchingScreen
 import com.example.cloudstream.desktop.ui.ExtensionsScreen
 import com.example.cloudstream.desktop.ui.HomeScreen
+import com.example.cloudstream.desktop.ui.LogsScreen
 import com.example.cloudstream.desktop.ui.SettingsScreen
-import com.example.cloudstream.bookmarks.BookmarkRepository
-import com.example.cloudstream.bookmarks.PersistedBookmarkRepository
 import com.example.cloudstream.watchhistory.PersistedWatchHistoryRepository
 import com.example.cloudstream.watchhistory.WatchHistoryRepository
 
@@ -34,11 +36,17 @@ private enum class DesktopSection(val label: String) {
     CONTINUE_WATCHING("Continue Watching"),
     BOOKMARKS("Bookmarks"),
     EXTENSIONS("Extensions"),
+    LOGS("Logs"),
     SETTINGS("Settings")
 }
 
 @Composable
-fun MainScreen(repository: WatchHistoryRepository, bookmarks: BookmarkRepository, settings: JsonSettingsStore) {
+fun MainScreen(
+    repository: WatchHistoryRepository,
+    bookmarks: BookmarkRepository,
+    settings: JsonSettingsStore,
+    logStore: AppLogStore
+) {
     var section by remember { mutableStateOf(DesktopSection.CONTINUE_WATCHING) }
 
     MaterialTheme {
@@ -59,6 +67,7 @@ fun MainScreen(repository: WatchHistoryRepository, bookmarks: BookmarkRepository
                     DesktopSection.CONTINUE_WATCHING -> ContinueWatchingScreen(repository = repository)
                     DesktopSection.BOOKMARKS -> BookmarksScreen(repository = bookmarks)
                     DesktopSection.EXTENSIONS -> ExtensionsScreen()
+                    DesktopSection.LOGS -> LogsScreen(logStore = logStore)
                     DesktopSection.SETTINGS -> SettingsScreen(settings = settings)
                 }
             }
@@ -67,10 +76,11 @@ fun MainScreen(repository: WatchHistoryRepository, bookmarks: BookmarkRepository
 }
 
 fun main() = application {
+    val logStore = AppLogStore().also { it.append("CloudStream Desktop starting") }
     val repository = PersistedWatchHistoryRepository(FileWatchHistoryStorage())
     val bookmarks = PersistedBookmarkRepository(FileWatchHistoryStorage(DesktopPaths.bookmarksFile()))
     val settings = JsonSettingsStore(FileWatchHistoryStorage(DesktopPaths.settingsFile()))
     Window(onCloseRequest = ::exitApplication, title = "CloudStream Desktop") {
-        MainScreen(repository = repository, bookmarks = bookmarks, settings = settings)
+        MainScreen(repository = repository, bookmarks = bookmarks, settings = settings, logStore = logStore)
     }
 }

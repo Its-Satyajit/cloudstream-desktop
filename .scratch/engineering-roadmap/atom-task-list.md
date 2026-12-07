@@ -399,8 +399,9 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Handle tracking failures gracefully
 
 ### Task 7.5: Error reporting
+- [x] Add local app log store (`AppLogStore`, app-data logs/app.log, append/read/clear/trim) + tests
+- [x] Add desktop Logs screen (view recent logs, refresh, clear) wired into navigation
 - [ ] Implement crash reporting
-- [ ] Add error log viewer
 - [ ] Support error feedback submission
 
 ### Task 7.6: Performance optimization
