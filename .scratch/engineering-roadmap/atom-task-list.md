@@ -158,16 +158,16 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Validate runtime/plugin-loading compatibility against real extensions
 
 ### Task 3.2: Investigate extension packaging
-- [ ] Analyze extension JAR format
-- [ ] Determine plugin metadata handling
-- [ ] Document packaging requirements
+- [x] Analyze extension JAR format (CloudStream plugin JAR/.cs3 with `manifest.json` containing `pluginClassName`; loader implemented)
+- [x] Determine plugin metadata handling (`BasePlugin.Manifest` + offline cs-repos list model/parser)
+- [ ] Document full packaging requirements (upstream packaging notes pending)
 
 ### Task 3.3: Implement plugin discovery
 - [x] Implement local plugin JAR discovery (scan plugins dir for *.jar, sorted)
 - [x] Add desktop plugins dir path (`DesktopPaths.pluginsDir()`) and Extensions UI scan action
-- [ ] Integrate cs-repos for plugin lists
-- [ ] Parse repository manifests
-- [ ] Cache repository data
+- [x] Add offline cs-repos repository/plugin manifest models + parser (`RepositoryManifestParser`, fixture tests)
+- [ ] Integrate cs-repos remote fetch for plugin lists (blocked by network/download wiring)
+- [ ] Parse/cache remote repository data (blocked by network/download wiring)
 
 ### Task 3.4: Implement plugin loading
 - [x] Design classloader isolation (URLClassLoader per plugin, parent = BasePlugin classloader)
