@@ -168,7 +168,7 @@ Following the specification in DOC.md sections 13-20.
 - [ ] Document full packaging requirements (upstream packaging notes pending)
 
 ### Task 3.3: Implement plugin discovery
-- [x] Implement local plugin JAR discovery (scan plugins dir for *.jar, sorted)
+- [x] Implement local plugin package discovery (scan plugins dir for *.jar/*.cs3/*.zip, sorted; .cs3/.zip reported as unsupported by JVM loader with ADR-0012 guidance)
 - [x] Add desktop plugins dir path (`DesktopPaths.pluginsDir()`) and Extensions UI scan action
 - [x] Add offline cs-repos repository/plugin manifest models + parser (`RepositoryManifestParser` for repo info/plugin lists/index; fixture tests)
 - [x] Validate parser against vendored upstream snapshot shapes (`upstreams/cs-repos-v4.9.1/test.json`, `repos-db.json`)
@@ -179,7 +179,7 @@ Following the specification in DOC.md sections 13-20.
 
 ### Task 3.4: Implement plugin loading
 - [x] Design classloader isolation (URLClassLoader per plugin, parent = BasePlugin classloader)
-- [x] Implement plugin JAR loading (manifest.json -> pluginClassName -> BasePlugin.load()) — **fixture/dev JVM-bytecode path only**
+- [x] Implement plugin JAR loading (manifest.json -> pluginClassName -> BasePlugin.load()) — **fixture/dev JVM-bytecode path only**; `.cs3`/`.zip` produce actionable unsupported-runtime failure
 - [x] Add safe failure reporting (per-plugin PluginLoadResult.Success/Failure, no crash on bad jars)
 - [x] Add unit tests for discovery/failure isolation (`JvmPluginLoaderTest`)
 - [ ] Handle dependency resolution

@@ -23,7 +23,9 @@ class JvmPluginLoader(
 
     fun discover(pluginDir: File): List<File> {
         if (!pluginDir.exists() || !pluginDir.isDirectory) return emptyList()
-        return pluginDir.listFiles { file -> file.isFile && file.extension.equals("jar", ignoreCase = true) }
+        return pluginDir.listFiles { file ->
+            file.isFile && file.extension.lowercase() in SUPPORTED_EXTENSIONS
+        }
             ?.sortedBy { it.name.lowercase() }
             ?: emptyList()
     }
@@ -35,6 +37,19 @@ class JvmPluginLoader(
     fun loadJar(file: File): PluginLoadResult {
         if (!file.exists() || !file.isFile) {
             return PluginLoadResult.Failure(file = file, error = "Plugin file does not exist: ${file.absolutePath}")
+        }
+
+        val ext = file.extension.lowercase()
+        if (ext == "cs3" || ext == "zip") {
+            val manifest = readManifest(file)
+            val name = manifest?.name ?: file.nameWithoutExtension
+            return PluginLoadResult.Failure(
+                file = file,
+                className = manifest?.pluginClassName,
+                error = "Android/DEX plugin package '$name' ($ext) is not supported by the desktop JVM loader. " +
+                    "Real upstream .cs3 plugins require an Android-compat runtime (ADR-0012). " +
+                    "Use a JVM-bytecode .jar fixture for local desktop loading."
+            )
         }
 
         var classLoader: URLClassLoader? = null
@@ -87,5 +102,9 @@ class JvmPluginLoader(
                 json.decodeFromString(BasePlugin.Manifest.serializer(), text)
             }
         }.getOrNull()
+    }
+
+    companion object {
+        internal val SUPPORTED_EXTENSIONS = setOf("jar", "cs3", "zip")
     }
 }

@@ -15,15 +15,16 @@ class JvmPluginLoaderTest {
     private val loader = JvmPluginLoader()
 
     @Test
-    fun discover_returnsOnlyJarsSorted() {
+    fun discover_returnsPluginPackagesSorted() {
         File(tempDir, "b.jar").writeText("x")
-        File(tempDir, "a.jar").writeText("x")
+        File(tempDir, "a.cs3").writeText("x")
+        File(tempDir, "c.zip").writeText("x")
         File(tempDir, "notes.txt").writeText("x")
         File(tempDir, "nested").mkdirs()
 
         val found = loader.discover(tempDir)
 
-        assertEquals(listOf("a.jar", "b.jar"), found.map { it.name })
+        assertEquals(listOf("a.cs3", "b.jar", "c.zip"), found.map { it.name })
     }
 
     @Test
@@ -78,6 +79,22 @@ class JvmPluginLoaderTest {
 
         assertEquals(2, results.size)
         assertTrue(results.all { it is PluginLoadResult.Failure })
+    }
+
+    @Test
+    fun loadJar_cs3Package_returnsActionableFailure() {
+        val cs3 = jar(
+            tempDir,
+            "ExampleProvider.cs3",
+            manifestJson = """{"name":"ExampleProvider","pluginClassName":"com.example.ExampleProvider","version":1}"""
+        )
+
+        val result = loader.loadJar(cs3)
+
+        val failure = result as PluginLoadResult.Failure
+        assertTrue(failure.error.contains("Android/DEX plugin package"))
+        assertTrue(failure.error.contains("ADR-0012"))
+        assertEquals("com.example.ExampleProvider", failure.className)
     }
 
     private fun jar(dir: File, name: String, manifestJson: String? = null): File {
