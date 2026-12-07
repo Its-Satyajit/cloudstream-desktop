@@ -74,3 +74,15 @@ Not verified / not safely reproduced in this run:
 - failed worker startup (bad command) scope cleanup
 
 Classification: **PARTIAL**. No orphaned scopes observed in tested scenarios.
+
+## Workstream D — inherited FD audit (PARTIAL)
+
+Test: `WorkerFdAuditTest` (landlocked mode). Host process opened raw file and directory fds
+without CLOEXEC before launching worker (inherited across bwrap/landlock_exec/java).
+
+Observed:
+- regular file fd (136): `FD:false:/proc/2/fd/136`, read `FD_READ_DENIED:... No such file or directory`
+- directory fd (137): `FD:false:/proc/2/fd/137`
+
+Classification: **PARTIAL**. Regular file + directory inherited fds not usable in tested case.
+Not verified: socket fd identity/access, openat-based directory bypass attempt, exhaustive fd scan.

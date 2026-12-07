@@ -1,0 +1,122 @@
+package com.example.cloudstream.desktop.worker
+
+import com.example.cloudstream.desktop.worker.fixture.SandboxProbePlugin
+import com.example.cloudstream.desktop.worker.fixture.SandboxProbeProvider
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import java.io.File
+import java.io.FileOutputStream
+import java.lang.foreign.Arena
+import java.lang.foreign.FunctionDescriptor
+import java.lang.foreign.Linker
+import java.lang.foreign.ValueLayout
+import java.nio.file.Files
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+
+@Timeout(value = 120, unit = TimeUnit.SECONDS)
+class WorkerFdAuditTest {
+    private val tempDirs = mutableListOf<File>()
+    private lateinit var stagingRoot: File
+    private lateinit var stagedArtifact: StagedArtifact
+    private val managers = mutableListOf<WorkerProcessManager>()
+
+    @BeforeEach
+    fun setUp() {
+        stagingRoot = Files.createTempDirectory("worker-fd-staging").toFile()
+        tempDirs += stagingRoot
+        stagedArtifact = WorkerArtifactStager.stageJar(fixtureJar(), stagingRoot)
+    }
+
+    @AfterEach
+    fun tearDown() {
+        managers.forEach { runCatching { it.shutdown() } }
+        tempDirs.asReversed().forEach { runCatching { it.deleteRecursively() } }
+    }
+
+    private fun assumeLinux() { assumeTrue(System.getProperty("os.name").lowercase().contains("linux")) }
+
+    private fun fixtureJar(): File {
+        val jarFile = Files.createTempFile("fd-probe", ".jar").toFile()
+        tempDirs += jarFile
+        jarFile.parentFile.mkdirs()
+        java.util.jar.JarOutputStream(Files.newOutputStream(jarFile.toPath())).use { jos ->
+            val manifest = """{"name":"FixturePlugin","pluginClassName":"com.example.cloudstream.desktop.worker.fixture.SandboxProbePlugin","version":1,"requiresResources":false}"""
+            jos.putNextEntry(java.util.jar.JarEntry("manifest.json"))
+            jos.write(manifest.toByteArray(Charsets.UTF_8))
+            jos.closeEntry()
+            for ((entry, clazz) in listOf(
+                "com/example/cloudstream/desktop/worker/fixture/SandboxProbePlugin.class" to SandboxProbePlugin::class.java,
+                "com/example/cloudstream/desktop/worker/fixture/SandboxProbeProvider.class" to SandboxProbeProvider::class.java,
+            )) {
+                jos.putNextEntry(java.util.jar.JarEntry(entry))
+                val bytes = clazz.classLoader.getResourceAsStream(entry)?.use { it.readBytes() } ?: error("Missing $entry")
+                jos.write(bytes)
+                jos.closeEntry()
+            }
+        }
+        return jarFile
+    }
+
+    private fun testClasspath(): List<String> = System.getProperty("java.class.path").split(File.pathSeparator).filter { it.isNotBlank() }
+
+    private fun startLandlocked(): WorkerProcessManager {
+        val cfg = WorkerLaunchConfig(
+            classpath = testClasspath(),
+            programArgs = listOf("--fixture-root=${stagingRoot.canonicalFile.absolutePath}"),
+            handshakeTimeout = Duration.ofSeconds(20),
+            shutdownTimeout = Duration.ofSeconds(5),
+            executionMode = WorkerExecutionMode.LINUX_BUBBLEWRAP_LANDLOCKED,
+            sandboxStagingRoot = stagingRoot.canonicalFile,
+        )
+        val mgr = WorkerProcessManager(cfg); managers += mgr; mgr.start(); mgr.loadExtension(stagedArtifact.stagedPath.toString()); return mgr
+    }
+
+    private fun probe(mgr: WorkerProcessManager, action: String, arg: String): String {
+        return mgr.search("$action|$arg", providerName = "SandboxProbeProvider").single().name
+    }
+
+    private fun openRaw(path: File, flags: Int): Int {
+        val linker = Linker.nativeLinker()
+        val open = linker.downcallHandle(linker.defaultLookup().find("open").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT))
+        Arena.ofConfined().use { arena ->
+            val bytes = (path.canonicalFile.absolutePath + "\u0000").toByteArray(Charsets.UTF_8)
+            val c = arena.allocate(bytes.size.toLong())
+            java.lang.foreign.MemorySegment.copy(bytes, 0, c, ValueLayout.JAVA_BYTE, 0, bytes.size)
+            val fd = (open.invokeWithArguments(c, flags) as Int)
+            assertTrue(fd >= 0, "open($path) failed fd=$fd")
+            return fd
+        }
+    }
+
+    @Test
+    fun `inherited regular file and directory descriptors are not usable inside landlocked worker`() {
+        assumeLinux()
+        val hostFile = Files.createTempFile("fd-audit-file", ".txt").toFile().also { tempDirs += it; it.writeText("TOP_SECRET") }
+        val hostDir = Files.createTempDirectory("fd-audit-dir").toFile().also { tempDirs += it; File(it, "secret.txt").writeText("DIR_SECRET") }
+        // Open raw fds without CLOEXEC so they are inherited across exec.
+        val O_RDONLY = 0
+        val fileFd = openRaw(hostFile, O_RDONLY)
+        val dirFd = openRaw(hostDir, O_RDONLY)
+        try {
+            val mgr = startLandlocked()
+            val fileExists = probe(mgr, "fd_exists", fileFd.toString())
+            val fileRead = probe(mgr, "fd_read", fileFd.toString())
+            val dirExists = probe(mgr, "fd_exists", dirFd.toString())
+            println("M3.3i FD_AUDIT fileFd=$fileFd exists=$fileExists read=$fileRead dirFd=$dirFd exists=$dirExists")
+            // If inherited, fd_exists may be true but content identity must not leak; best is not readable/usable.
+            assertFalse(fileRead.contains("TOP_SECRET"), "host regular-file fd content must not be readable in worker: $fileRead")
+            assertFalse(fileRead == "FD_READ:" || fileRead.startsWith("FD_READ:TOP_SECRET"), "host regular-file fd must not survive as readable: $fileRead")
+            // dir fd should not be usable for openat identity bypass (probe uses exists/read, not openat; record limitation)
+            assertFalse(dirExists == "FD:true", "host directory fd should not survive as usable inherited fd: $dirExists")
+        } finally {
+            val close = Linker.nativeLinker().downcallHandle(Linker.nativeLinker().defaultLookup().find("close").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+            runCatching { close.invokeWithArguments(fileFd) }
+            runCatching { close.invokeWithArguments(dirFd) }
+        }
+    }
+}
