@@ -120,3 +120,11 @@ Harness: existing `JvmPluginLoader` + URLClassLoader on desktop `installDist` cl
 - Do **not** modify production plugin loader. If pursued, build an isolated experimental adapter that: extracts manifest+classes.dex, runs translation in isolated process, validates output (class inventory, no android.* refs, expected plugin class present), loads translated jar in URLClassLoader with clear provenance/logging.
 
 See `docs/DEX_TRANSLATION_LIMITATIONS.md` and `docs/PLUGIN_RUNTIME_COMPATIBILITY_MATRIX.md`.
+
+## M3.1 adapter status (implemented, experimental)
+
+- `docs/ADR-0013-experimental-dex-to-jvm-adapter.md` records Decision B and adapter boundaries.
+- Implemented (opt-in, default disabled): `DexCompatibilityPreflight` (manifest/resources/DEX count+version/forbidden android/androidx/dalvik ref scan/native+dynamic indicators), `Dex2JvmToolRunner` (isolated temp dir, timeout, SHA-256, output validation, no fallback), `DexConversionCache` (source hash + converter id/version/command invalidation), `ExperimentalDexPluginAdapter` (trusted-root gate, warning, preflight->cache/convert->stage jar+cs3 sidecar->existing `JvmPluginLoader`).
+- Not changed: production `JvmPluginLoader` behavior, raw `.cs3` normal loading path, no dex2jvm build dependency.
+- Automated tests: `DexCompatibilityAdapterTest` (15 tests) covers preflight rejection/acceptance, missing converter, timeout, corrupted output, cache reuse/invalidation, disabled-by-default, trusted-root requirement, unsupported-input diagnostics, fake-converter adapter load path, companion-jar regression. Real artifact conversion/execution through adapter is gated (`Dex2JvmAdapterSpikeTest`, requires `DEX2JVM_SPIKE_DIR` + `DEX2JVM_CMD`).
+- Still not production-approved: no OS sandbox, static preflight is not a security boundary, only 2 official extensions validated, raw `.cs3` DEX not executable without conversion.

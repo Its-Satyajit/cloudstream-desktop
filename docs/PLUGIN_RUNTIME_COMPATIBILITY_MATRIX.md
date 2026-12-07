@@ -25,3 +25,15 @@ Date: 2026-12-07 (experimental)
 - No claim of general `.cs3` compatibility.
 - No claim for Android Plugin/Context/Resources/WebView/native-lib extensions.
 - No claim that link extraction works for all providers (Dailymotion loadLinks executed but extractor drift yielded 0 links).
+
+## M3.1 adapter status
+
+| Component | Status | Notes |
+|---|---|---|
+| `DexCompatibilityPreflight` | Implemented (experimental) | Filter only; not security proof |
+| `Dex2JvmToolRunner` | Implemented (experimental) | Optional external converter; timeout/hash/validation; no fallback |
+| `DexConversionCache` | Implemented (experimental) | Invalidates on source/converter change |
+| `ExperimentalDexPluginAdapter` | Implemented (experimental) | Opt-in, disabled by default, trusted roots, warning, uses existing `JvmPluginLoader` |
+| Production raw `.cs3` loading | Unsupported | Normal path unchanged |
+| Dailymotion via adapter (real converter) | Gated/manual evidence | Requires `DEX2JVM_SPIKE_DIR` + `DEX2JVM_CMD` |
+| InternetArchive via adapter (real converter) | Gated/manual evidence | Requires `DEX2JVM_SPIKE_DIR` + `DEX2JVM_CMD` |

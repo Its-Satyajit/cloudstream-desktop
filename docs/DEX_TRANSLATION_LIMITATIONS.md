@@ -37,3 +37,11 @@ Experimental only. Based on `kksimp/dex2jvm` local build and two official CloudS
 - Plugins are untrusted code. URLClassLoader isolates classes, not permissions.
 - Translation adds a build-time codegen step; compromised translator or malicious DEX can produce malicious JVM bytecode.
 - Run only in isolated process/user/container with least privilege; never auto-enable for downloaded plugins without explicit trust decision.
+
+## M3.1 adapter notes
+
+- Preflight is a **compatibility filter, not a security boundary**. It rejects obvious unsupported inputs (multidex, unsupported DEX version, `requiresResources`, android/androidx/dalvik refs, native/dynamic-load indicators) but cannot prove safety or semantic equivalence.
+- Converter execution is out-of-process with timeout/size/output validation; no silent fallback converter.
+- Cache is invalidated by source hash + converter identity/version/command.
+- Adapter is opt-in, default disabled, requires trusted local source root, and warns about no OS sandbox.
+- Real Dailymotion/InternetArchive conversion+execution through adapter is gated by external converter/artifacts; CI runs only local fake-converter/unit tests.
