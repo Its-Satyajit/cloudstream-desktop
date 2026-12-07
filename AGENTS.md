@@ -34,6 +34,10 @@ gortex track .
 - `gortex-impact` - Assess change impact
 - `gortex-safe-edit` - Preview edit blast radius
 
+## Working mode
+
+- **Ponytail (default: full):** smallest complete change only. Before coding: does it need to exist (YAGNI)? Prefer stdlib/platform/existing code; no unrequested abstractions/deps/boilerplate. Mark deliberate simplifications with `shortcut: <ceiling>, <upgrade path>`. Switch: `/ponytail lite|full|ultra`. Stop: "stop ponytail" / "normal mode".
+
 ## Agent skills
 
 ### Issue tracker
