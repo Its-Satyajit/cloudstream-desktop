@@ -24,6 +24,7 @@ class LinuxBubblewrapWorkerLauncher(
         mainClass: String,
         programArgs: List<String>,
         stagingRoot: File?,
+        extraBinds: List<Pair<File, Boolean>>,
     ): PreparedSandboxCommand {
         val bwrap = File(bwrapPath)
         if (!bwrap.exists() || !bwrap.canExecute()) {
@@ -83,6 +84,11 @@ class LinuxBubblewrapWorkerLauncher(
         if (stagingRoot != null) {
             val root = stagingRoot.canonicalFile.toPath().toAbsolutePath().normalize()
             cmd += listOf("--ro-bind", root.toString(), root.toString())
+        }
+        // Extra test binds (used by security validation to distinguish bwrap vs landlock).
+        for ((host, writable) in extraBinds) {
+            val p = host.canonicalFile.toPath().toAbsolutePath().normalize()
+            cmd += listOf(if (writable) "--bind" else "--ro-bind", p.toString(), p.toString())
         }
         // Also bind the worker's own working dir not needed; cwd is sandbox-work.
         // Clear env and set allowlist.

@@ -22,8 +22,9 @@ class LinuxLandlockWorkerLauncher(
         mainClass: String,
         programArgs: List<String>,
         stagingRoot: File?,
+        extraBinds: List<Pair<File, Boolean>>,
     ): PreparedSandboxCommand {
-        val base = bwrap.prepare(javaCommand, jvmArgs, classpath, mainClass, programArgs, stagingRoot)
+        val base = bwrap.prepare(javaCommand, jvmArgs, classpath, mainClass, programArgs, stagingRoot, extraBinds)
         try {
             val helperHost = compileHelper(base.writableDir.resolve("work").resolve("landlock_exec").toFile())
             val helperInSandbox = "/sandbox-work/landlock_exec"

@@ -43,3 +43,7 @@ Supports (confirmed via `bwrap --help`): `--unshare-user/pid/ipc/uts/net/all/cgr
 
 - Missing bwrap / version probe failure / namespace probe failure => launcher throws; `WorkerProcessManager` marks FAILED and does not start unsandboxed.
 - Secure mode (`LINUX_BUBBLEWRAP_SANDBOXED`) never silently downgrades to unsandboxed.
+
+## M3.3g1 Verification
+
+Landlock mode (`LINUX_BUBBLEWRAP_LANDLOCKED`) verified at smoke+enforcement-test level: denies bwrap-visible paths without Landlock rule, allows approved workspace/tmp, preserves plugin execution, applies to new Java threads, closes inherited fds before exec. Not fully verified: full ABI right matrix, policy minimization, seccomp.

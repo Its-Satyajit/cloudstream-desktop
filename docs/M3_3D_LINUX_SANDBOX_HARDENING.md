@@ -42,3 +42,7 @@ Not implemented. JVM syscall profile not established/validated.
 - Bubblewrap namespaces/mounts/no-network: **Tested/enforced** (M3.3c).
 - Full network category matrix (LAN/external/DNS/IPv6): **Partially tested / deferred**.
 - Seccomp: **Deferred**.
+
+## M3.3g1 Verification (2026-05)
+
+Landlock enforcement verified by `WorkerLandlockEnforcementTest` on Linux 7.3.7 / ABI 11: bwrap-vs-landlock control, read/write/create/delete denial, staged artifact protection, thread inheritance, inherited fd 97 closed. See `docs/M3_3G_SECURITY_VERIFICATION_REPORT.md`.

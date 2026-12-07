@@ -137,3 +137,8 @@ Not enforced/available:
 - Cgroups v2/systemd: cgroup2 present; user controllers include cpu/io/memory/pids; `systemd-run --user --scope` resource props probe OK. `SystemdResourceLimitedLauncher` added (fail-closed probe). Full exhaustion-enforcement tests still limited.
 - Network: deny-all `--unshare-net` remains; loopback isolation verified earlier; broader LAN/external/DNS/IPv6 matrix not fully automated.
 - Seccomp: deferred.
+
+## M3.3g1 (Landlock verification)
+
+- Landlock pre-exec enforcement verified by integration tests (bwrap-vs-landlock control, thread inheritance, fd closure).
+- Status: LINUX_BUBBLEWRAP_LANDLOCKED = SMOKE_TESTED/partially verified; not hardened.

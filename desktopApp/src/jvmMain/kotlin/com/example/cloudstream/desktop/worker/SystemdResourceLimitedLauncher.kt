@@ -24,8 +24,9 @@ class SystemdResourceLimitedLauncher(
         mainClass: String,
         programArgs: List<String>,
         stagingRoot: File?,
+        extraBinds: List<Pair<File, Boolean>>,
     ): PreparedSandboxCommand {
-        val base = delegate.prepare(javaCommand, jvmArgs, classpath, mainClass, programArgs, stagingRoot)
+        val base = delegate.prepare(javaCommand, jvmArgs, classpath, mainClass, programArgs, stagingRoot, extraBinds)
         val sd = File(systemdRunPath)
         if (!sd.exists() || !sd.canExecute()) {
             delegate.cleanup(base)

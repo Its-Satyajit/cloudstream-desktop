@@ -53,6 +53,8 @@ data class WorkerLaunchConfig(
     val sandboxLauncher: WorkerSandboxLauncher? = null,
     /** Staged artifact root to expose read-only inside sandbox (if any). */
     val sandboxStagingRoot: File? = null,
+    /** Extra host binds for security validation tests (hostPath, writable). */
+    val extraBinds: List<Pair<File, Boolean>> = emptyList(),
 ) {
     init {
         require(javaCommand.isNotBlank()) { "javaCommand must not be blank" }
@@ -143,6 +145,7 @@ class WorkerProcessManager(
                 mainClass = config.mainClass,
                 programArgs = config.programArgs,
                 stagingRoot = config.sandboxStagingRoot,
+                extraBinds = config.extraBinds,
             )
             sandboxPrepared = prepared
             sandboxProfile = prepared.profile

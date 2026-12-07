@@ -20,3 +20,7 @@
 ## Future problem
 
 CloudStream extensions commonly need network access for catalog/search/stream resolution. M3.3c's no-network policy is safe but functionally limiting. Future design must provide host-mediated network capability (explicit allowlist/proxy), per-plugin policy, auditing, and no ambient credential leakage.
+
+## M3.3g1 Note
+
+No network behavior change. Existing netns deny-all remains; full M3.3g3 network matrix still pending.
