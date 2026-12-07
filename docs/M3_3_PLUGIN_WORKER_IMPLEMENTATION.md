@@ -178,3 +178,11 @@ Still not implemented:
 - Genuine mid-operation cancellation.
 - DEX conversion in worker.
 - Untrusted/community extension loading.
+
+## M3.3c update (Linux bubblewrap sandbox)
+
+- Added `WorkerExecutionMode` (`UNSANDBOXED_DEVELOPMENT_TEST`, `LINUX_BUBBLEWRAP_SANDBOXED`) and `WorkerSandboxLauncher`.
+- `LinuxBubblewrapWorkerLauncher` (Linux) constructs bwrap command with explicit argv, fail-closed bwrap/version/namespace probes, clear env, namespace isolation, read-only runtime/classpath/staged-artifact mounts, sandbox-only writable dirs.
+- `WorkerProcessManager` can launch via launcher and records `sandboxProfile`; secure mode fails closed.
+- Real Linux tests verify sandboxed launch+handshake+fixture load+search, host sentinel not created, read-only mount write denied, staged artifact read-only, loopback network denied, IPC works, missing bwrap / probe failure fail closed.
+- Landlock/Seccomp not enforced in this milestone (Landlock ABI unavailable on test system; seccomp JVM filter deferred).

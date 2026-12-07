@@ -49,6 +49,10 @@ data class WorkerLaunchConfig(
     val handshakeTimeout: Duration = Duration.ofSeconds(10),
     val shutdownTimeout: Duration = Duration.ofSeconds(3),
     val maxStderrLines: Int = 200,
+    val executionMode: WorkerExecutionMode = WorkerExecutionMode.UNSANDBOXED_DEVELOPMENT_TEST,
+    val sandboxLauncher: WorkerSandboxLauncher? = null,
+    /** Staged artifact root to expose read-only inside sandbox (if any). */
+    val sandboxStagingRoot: File? = null,
 ) {
     init {
         require(javaCommand.isNotBlank()) { "javaCommand must not be blank" }
@@ -115,6 +119,13 @@ class WorkerProcessManager(
     @Volatile
     private var identity: WorkerIdentity? = null
 
+    @Volatile
+    private var sandboxPrepared: PreparedSandboxCommand? = null
+
+    @Volatile
+    var sandboxProfile: SandboxProfile? = null
+        private set
+
     val state: WorkerProcessState get() = stateRef.get()
     val workerIdentity: WorkerIdentity? get() = identity
 
@@ -124,13 +135,24 @@ class WorkerProcessManager(
     fun start() {
         transition(WorkerProcessState.NOT_STARTED, WorkerProcessState.STARTING)
         try {
-            val command = buildCommand()
-            val pb = ProcessBuilder(command)
-            config.workingDirectory?.let { pb.directory(it) }
-            if (config.env.isNotEmpty()) {
-                pb.environment().putAll(config.env)
+            val launcher = resolveLauncher()
+            val prepared = launcher.prepare(
+                javaCommand = config.javaCommand,
+                jvmArgs = config.jvmArgs,
+                classpath = config.classpath,
+                mainClass = config.mainClass,
+                programArgs = config.programArgs,
+                stagingRoot = config.sandboxStagingRoot,
+            )
+            sandboxPrepared = prepared
+            sandboxProfile = prepared.profile
+
+            val pb = ProcessBuilder(prepared.command)
+            // For sandboxed mode env/dir are controlled by launcher args; for unsandboxed keep config.
+            if (config.executionMode == WorkerExecutionMode.UNSANDBOXED_DEVELOPMENT_TEST) {
+                config.workingDirectory?.let { pb.directory(it) }
+                if (config.env.isNotEmpty()) pb.environment().putAll(config.env)
             }
-            // Keep stderr separate from stdout protocol stream.
             pb.redirectErrorStream(false)
 
             val proc = pb.start()
@@ -167,6 +189,7 @@ class WorkerProcessManager(
             )
             stateRef.set(WorkerProcessState.RUNNING)
         } catch (t: WorkerProcessException) {
+            runCatching { failAndTerminate("Worker start failed: ${t.message}", t) }
             throw t
         } catch (t: Throwable) {
             failAndTerminate("Failed to start worker: ${t.message}", t)
@@ -337,6 +360,20 @@ class WorkerProcessManager(
         return cmd
     }
 
+    private fun resolveLauncher(): WorkerSandboxLauncher {
+        val launcher = config.sandboxLauncher ?: when (config.executionMode) {
+            WorkerExecutionMode.UNSANDBOXED_DEVELOPMENT_TEST -> UnsandboxedWorkerLauncher
+            WorkerExecutionMode.LINUX_BUBBLEWRAP_SANDBOXED -> LinuxBubblewrapWorkerLauncher()
+        }
+        // Fail closed: secure mode must not silently downgrade.
+        if (config.executionMode == WorkerExecutionMode.LINUX_BUBBLEWRAP_SANDBOXED &&
+            launcher.mode != WorkerExecutionMode.LINUX_BUBBLEWRAP_SANDBOXED
+        ) {
+            throw WorkerProcessException("Secure sandbox mode requested but launcher is ${launcher.mode}")
+        }
+        return launcher
+    }
+
     private fun sendFrame(frame: WorkerFrame) {
         val proc = process ?: throw WorkerProcessException("Worker process not started")
         try {
@@ -442,6 +479,15 @@ class WorkerProcessManager(
         }
         runCatching { stderrThread?.join(500) }
         process = null
+        val prepared = sandboxPrepared
+        sandboxPrepared = null
+        if (prepared != null) {
+            val launcher = config.sandboxLauncher ?: when (config.executionMode) {
+                WorkerExecutionMode.UNSANDBOXED_DEVELOPMENT_TEST -> UnsandboxedWorkerLauncher
+                WorkerExecutionMode.LINUX_BUBBLEWRAP_SANDBOXED -> LinuxBubblewrapWorkerLauncher()
+            }
+            runCatching { launcher.cleanup(prepared) }
+        }
     }
 
     private fun transition(expected: WorkerProcessState, next: WorkerProcessState) {

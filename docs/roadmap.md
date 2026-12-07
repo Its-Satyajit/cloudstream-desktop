@@ -32,6 +32,10 @@ Run gated real-artifact adapter validation in controlled env (Dailymotion/Intern
   - Worker loads fixture, registers provider, executes real `SEARCH` in worker PID, returns actual results over IPC; invalid path/symlink/init failures reported; shutdown cleans plugin resources.
   - Stdout protected (System.out redirected to stderr in worker main) so plugin/log output cannot corrupt protocol.
 - Proven by real-process tests: separate JVM launch, HELLO/HELLO_OK handshake, protocol version validation, structured errors, crash/timeout detection, graceful shutdown timeout escalation, no leaked process after close, controlled fixture load + provider metadata + real search result crossing IPC + worker-PID execution proof.
-- **Classification:** process separation is implemented; **security isolation/sandboxing is not implemented**.
-- Not implemented: genuine mid-operation cancellation (synchronous model), DEX conversion in worker, OS sandbox (bubblewrap/landlock/seccomp/AppContainer), remote install/auto-execution, WebView, Android-compat shims, untrusted extension execution.
-- Still blocked before untrusted/community execution: OS sandboxed worker, host-mediated capability policy, signed/verified artifact flow, broader corpus execution, WebView/Android-resource/multidex cases, production opt-in UX/policy, no remote auto-install.
+- M3.3c (this branch head): Linux Bubblewrap sandbox launcher (experimental, Linux-only).
+  - Real bwrap launch (`bubblewrap 0.13.1`) with namespaces user/mount/pid/ipc/uts/net, --die-with-parent, --new-session, --disable-userns, --clearenv allowlist, read-only /usr+classpath+staged artifact mounts, sandbox-only writable dirs, no-network (--unshare-net).
+  - Secure mode fail-closed (missing bwrap/probe failure => no unsandboxed fallback).
+  - Validated on CachyOS Linux 7.3.7 (unprivileged userns enabled): sandboxed fixture load+search works, host sentinel not created, read-only mount protected, loopback connect denied, IPC works.
+- **Classification:** process separation + Linux namespace/mount/network isolation prototype implemented for controlled local fixtures; **not a complete security sandbox**.
+- Not implemented/enforced: Landlock (ABI unavailable on test system), seccomp JVM filter, cgroup/resource limits, network mediation/proxy, signed/trusted artifact policy, DEX conversion isolation, genuine mid-operation cancellation, Windows/macOS sandboxing, untrusted extension execution.
+- Still blocked before untrusted/community execution: Landlock/seccomp hardening where available, host-mediated network capability, artifact trust/verification, DEX conversion isolation, resource limits, broader security review, WebView/Android-resource/multidex cases, production opt-in UX/policy, no remote auto-install.

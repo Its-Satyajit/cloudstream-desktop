@@ -114,3 +114,19 @@ Still not security isolation:
 - No untrusted/community plugin execution path.
 - No DEX-in-worker execution.
 - No genuine cancellation for in-flight operations (synchronous dispatcher).
+
+## M3.3c status (Linux bubblewrap sandbox, partial)
+
+Implemented/validated on CachyOS Linux 7.3.7 + bubblewrap 0.13.1:
+- `LinuxBubblewrapWorkerLauncher` builds bwrap argv (no shell), fail-closed probes.
+- Namespaces: user/mount/pid/ipc/uts/net; `--die-with-parent --new-session --disable-userns`.
+- Clean env allowlist; no inherited secrets.
+- Minimal mounts: /usr ro (+ usr-merge symlinks), /proc, /dev, sandbox tmpfs/home/tmp/work, read-only classpath entries, read-only staged fixture root. No host home/run/user/docker socket mount.
+- Network disabled by `--unshare-net`; loopback connect denied in test; IPC stdio still works.
+- Secure mode never silently downgrades to unsandboxed.
+
+Not enforced/available:
+- Landlock not available here (`/sys/kernel/security/landlock/abi_version` missing).
+- Seccomp filter not implemented for JVM.
+- No network mediation/proxy (no-network only).
+- No cgroup/resource limits, no signed/trusted artifact policy, no DEX conversion isolation.
