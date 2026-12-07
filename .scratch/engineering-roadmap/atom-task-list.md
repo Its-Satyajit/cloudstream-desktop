@@ -183,6 +183,7 @@ Following the specification in DOC.md sections 13-20.
 - [x] Add safe failure reporting (per-plugin PluginLoadResult.Success/Failure, no crash on bad jars)
 - [x] Add unit tests for discovery/failure isolation (`JvmPluginLoaderTest`)
 - [ ] Handle dependency resolution
+- [ ] Load published companion JVM jars when manifest is missing (read sibling `.cs3` manifest or repo metadata sidecar)
 - [ ] Support real upstream `.cs3` loading (BLOCKED: Android-compat runtime; upstream uses DEX + `PathClassLoader` + Android Context/Resources)
 
 ### Task 3.5: Implement lifecycle handling
@@ -199,12 +200,15 @@ Following the specification in DOC.md sections 13-20.
 
 ### Task 3.7: Test official extensions
 - [x] **GATE (ADR-0012, accepted hybrid):** JVM-bytecode `.jar` fixture loader supported now; real upstream `.cs3` compatibility remains blocked until Android-compat DEX/Context/Resources/WebView runtime is implemented and validated
-- [ ] Select representative JVM-compatible plugins (BLOCKED: real artifacts/compatibility proof)
-- [ ] Test provider implementations (BLOCKED)
-- [ ] Verify extraction functionality (BLOCKED)
+- [x] Real extension artifact inspection (official extensions repo): DailymotionProvider v4 `.cs3` contains `manifest.json` + `classes.dex` (DEX-only); companion `.jar` contains JVM bytecode but no `manifest.json`
+- [x] Real extension executed on desktop JVM (DailymotionProvider, manifest injected into jar): `getMainPage`/`search`/`load` OK, `loadLinks` executed (returned true; 0 links due to Dailymotion extractor API/schema drift, not plugin load failure). Evidence: `docs/real-extension-validation.md`
+- [ ] Select broader representative JVM-compatible plugins (BLOCKED: needs manifest sidecar/repo-metadata loader + more artifact tests)
+- [ ] Verify extraction functionality end-to-end (BLOCKED: extractor drift/WebView-dependent providers)
+- [ ] Real `.cs3` DEX execution (BLOCKED: Android-compat runtime)
 
 ### Task 3.8: Document unsupported APIs
 - [x] Record known Android-only/runtime gaps from investigation (Context/Resources/PathClassLoader DEX/WebViewResolver JVM stub; see ADR-0012 + `docs/plugin-runtime-investigation.md`)
+- [x] Record real extension validation incompatibilities (`docs/real-extension-validation.md`: DEX `.cs3` not JVM-loadable; published `.jar` missing manifest; extractor drift)
 - [ ] Document replacement strategies for Android-compat runtime (BLOCKED: runtime implementation + real artifacts)
 - [ ] Create compatibility matrix (BLOCKED: real artifacts/runtime strategy)
 

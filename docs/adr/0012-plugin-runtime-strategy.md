@@ -27,6 +27,15 @@ Adopt **Option 3 (Hybrid)**:
 2. **Real upstream `.cs3` compatibility (future, blocked):** requires a separate Android-compat runtime path (DEX classloading + manifest handling + Android `Context`/`Resources` shims + WebView backend decision). This is not implemented.
 3. **Non-goal for now:** claiming upstream ecosystem compatibility from the JVM jar loader alone.
 
+### 2026-12-07 validation addendum
+
+Real official extensions repo artifacts (DailymotionProvider v4) show:
+- `.cs3` = `manifest.json` + `classes.dex` (DEX-only, not JVM-loadable).
+- companion `.jar` = JVM bytecode, but **no `manifest.json`** (manifest only in `.cs3`).
+- After injecting manifest into the jar, DailymotionProvider (BasePlugin, no Android Context) executed on desktop JVM: `getMainPage`/`search`/`load` succeeded; `loadLinks` executed but returned 0 links due to extractor schema drift.
+
+This means a narrow JVM-jar path is viable for some BasePlugin-only extensions if manifest is sourced from `.cs3`/repo metadata; it does **not** provide real `.cs3` DEX compatibility.
+
 Do **not** mark real upstream `.cs3` plugin compatibility complete until the Android-compat runtime exists and is validated against real artifacts.
 
 ## Consequences
