@@ -194,21 +194,25 @@ Following the specification in DOC.md sections 13-20.
 ## Phase 4 — Core application functionality 🔄 PENDING
 
 ### Task 4.1: Content discovery
-- [ ] Implement extension loading for content
+- [ ] Implement extension loading for content (real plugins; Phase 3.3+)
 - [x] Create content provider interface (shared `ContentProvider` contract)
+- [x] Add deterministic `DemoContentProvider` for desktop shell wiring/tests
 - [ ] Support multiple providers per source
 
 ### Task 4.2: Provider search
 - [x] Define minimal search contract (`SearchResult`, provider `search()`)
-- [ ] Implement search across providers
+- [x] Implement demo provider search (name/plot match) + tests
+- [x] Wire Home search UI to provider search (query input, results list)
+- [ ] Implement search across multiple providers
 - [ ] Add search result aggregation
 - [ ] Support fuzzy matching
 
 ### Task 4.3: Content details
 - [x] Define minimal detail/episode contracts (`MediaDetail`, `EpisodeInfo`, `StreamSource`)
-- [ ] Retrieve and display content metadata
-- [ ] Parse episode lists
-- [ ] Handle season/episode organization
+- [x] Display content metadata in desktop detail pane (title/year/plot/episodes)
+- [x] Load demo stream sources for selected episode
+- [ ] Retrieve/display real provider metadata (posters, rich fields)
+- [ ] Handle real provider season/episode organization
 
 ### Task 4.4: Episode retrieval
 - [ ] Extract episode data from providers
@@ -252,19 +256,20 @@ Following the specification in DOC.md sections 13-20.
 - [x] Add navigation drawer/sidebar (NavigationRail)
 
 ### Task 5.2: Home screen
-- [ ] Implement home content display
+- [x] Implement home content display (demo catalog via ContentProvider)
 - [ ] Support personalized recommendations
 - [ ] Add section headers
 
 ### Task 5.3: Search screen
-- [ ] Implement search input
-- [ ] Display search results
+- [x] Implement search input (Home screen search field)
+- [x] Display search results (selectable result list)
 - [ ] Support search history
 
 ### Task 5.4: Content details
-- [ ] Display metadata (poster, synopsis, etc.)
-- [ ] Show episode list
-- [ ] Add action buttons
+- [x] Display metadata (title/year/plot) in detail pane
+- [x] Show episode list
+- [ ] Render posters/images
+- [ ] Add action buttons (play/bookmark)
 
 ### Task 5.5: Extension management
 - [ ] List installed extensions
