@@ -17,6 +17,7 @@ java {
 dependencies {
     implementation(project(":library"))
     implementation(project(":shared"))
+    implementation(project(":platform"))
     implementation(libs.kotlin.stdlib)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.flow)
@@ -42,4 +43,53 @@ compose {
             mainClass.set("com.example.cloudstream.MainKt")
         }
     }
+}
+
+// Packaging tasks
+tasks.register<Copy>("bundleLinux") {
+    description = "Create Linux distribution bundle"
+    group = "packaging"
+    
+    from("src/resources") {
+        into("resources")
+    }
+    into("build/bundle/linux")
+}
+
+tasks.register<Zip>("packageLinux") {
+    description = "Create Linux ZIP package"
+    group = "packaging"
+    
+    archiveBaseName.set("cloudstream-desktop-linux")
+    destinationDirectory.set(file("build/distributions"))
+    
+    from("build/bundle/linux")
+}
+
+tasks.register<Copy>("bundleWindows") {
+    description = "Create Windows distribution bundle"
+    group = "packaging"
+    
+    from("src/resources") {
+        into("resources")
+    }
+    into("build/bundle/windows")
+}
+
+tasks.register<Zip>("packageWindows") {
+    description = "Create Windows ZIP package"
+    group = "packaging"
+    
+    archiveBaseName.set("cloudstream-desktop-windows")
+    destinationDirectory.set(file("build/distributions"))
+    
+    from("build/bundle/windows")
+}
+
+tasks.register<JavaExec>("runApp") {
+    description = "Run the desktop application directly"
+    group = "application"
+    
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.example.cloudstream.MainKt")
 }
