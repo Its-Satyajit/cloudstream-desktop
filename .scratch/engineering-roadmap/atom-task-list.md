@@ -93,8 +93,9 @@ Following the specification in DOC.md sections 13-20.
 - [x] Configure Windows build verification
 
 ### Task 1.9: Verify reproducible builds
-- [ ] Document build reproducibility requirements
-- [ ] Set up configuration caching
+- [x] Regenerate/verify Gradle wrapper scripts (including `gradlew.bat`) for Gradle 9.6.0
+- [x] Verify configuration-cache build works (`./gradlew build`)
+- [ ] Document build reproducibility requirements (full release reproducibility still pending)
 
 ---
 
@@ -453,7 +454,7 @@ Following the specification in DOC.md sections 13-20.
 | Phase | Status | Key Blockers |
 |-------|--------|--------------|
 | Phase 0 | ✅ Complete | None |
-| Phase 1 | 🔄 In Progress | CI done; reproducible-build checks / gradlew.bat still open |
+| Phase 1 | 🔄 In Progress | CI/wrapper done; full release reproducibility docs still pending |
 | Phase 2 | 🔄 In Progress | Filesystem + watch-history storage done; playback/notifications/lifecycle contracts still partial |
 | Phase 3 | ⏸ Pending | Need real plugin API module content / ABI checks |
 | Phase 4 | 🔄 In Progress | Continue Watching done; discovery/search/details/bookmarks still pending |
@@ -464,9 +465,11 @@ Following the specification in DOC.md sections 13-20.
 
 ## Immediate Next Steps (Atomic Tasks)
 
-1. **Phase 1.9** - Add reproducible-build verification notes/check (`./gradlew help --configuration-cache`/build consistency) and decide on `gradlew.bat`.
-2. **Phase 2.4** - Generalize persisted storage into a small settings/preferences store (reuse `DesktopPaths` + JSON storage pattern).
-3. **Phase 3.1** - Add real library/plugin-API source module content (upstream-compatible API surface) instead of placeholder-only library.
+1. **Phase 2.4** - Generalize persisted storage into a small settings/preferences store (reuse `DesktopPaths` + JSON storage pattern).
+2. **Phase 3.1** - Add real library/plugin-API source module content (upstream-compatible API surface) instead of placeholder-only library.
+3. **Phase 5.1/5.7** - Add minimal desktop navigation shell (Home/Continue Watching/Settings placeholders) so new features have a place to land.
+4. **Phase 6.4** - Wire playback adapter selection + source-selection contract (no native packaging claims without verification).
+5. **Phase 6.2/6.3** - Create a minimal playback proof-of-concept path behind the factory (only when native libmpv/vlc libs are available).
 4. **Phase 5.1/5.7** - Add minimal desktop navigation shell (Home/Continue Watching/Settings placeholders) so new features have a place to land.
 5. **Phase 6.4** - Wire playback adapter selection + source-selection contract (no native packaging claims without verification).
 6. **Phase 6.2/6.3** - Create a minimal playback proof-of-concept path behind the factory (only when native libmpv/vlc libs are available).
