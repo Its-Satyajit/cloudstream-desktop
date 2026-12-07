@@ -22,6 +22,12 @@ class PluginManager(
         return _results
     }
 
+    fun loadFile(file: File): PluginLoadResult {
+        val result = loader.loadJar(file)
+        _results = _results + result
+        return result
+    }
+
     fun unloadAll() {
         _results.filterIsInstance<PluginLoadResult.Success>().forEach { it.loaded.close() }
         _results = emptyList()

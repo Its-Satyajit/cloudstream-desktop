@@ -44,6 +44,7 @@ fun ExtensionsScreen(
     val scope = rememberCoroutineScope()
     var results by remember { mutableStateOf<List<PluginLoadResult>>(emptyList()) }
     var status by remember { mutableStateOf("No scan yet.") }
+    var pluginPath by remember { mutableStateOf("") }
     var repoUrl by remember { mutableStateOf("") }
     var indexPath by remember { mutableStateOf("upstreams/cs-repos-v4.9.1/repos-db.json") }
     var repos by remember { mutableStateOf(repositoryStore.list()) }
@@ -64,6 +65,19 @@ fun ExtensionsScreen(
         pluginManager.unloadAll()
         results = emptyList()
         status = "Unloaded plugins."
+    }
+
+    fun loadPluginFile() {
+        scope.launch {
+            val file = File(pluginPath.trim())
+            status = "Loading ${file.absolutePath}..."
+            val result = withContext(Dispatchers.IO) { pluginManager.loadFile(file) }
+            results = results + result
+            status = when (result) {
+                is PluginLoadResult.Success -> "Loaded ${result.loaded.manifestName ?: file.name}."
+                is PluginLoadResult.Failure -> "Failed: ${result.error}"
+            }
+        }
     }
 
     fun addRepo() {
@@ -114,6 +128,16 @@ fun ExtensionsScreen(
                 Button(onClick = { unload() }) { Text("Unload") }
             }
         }
+        item {
+            OutlinedTextField(
+                value = pluginPath,
+                onValueChange = { pluginPath = it },
+                label = { Text("Plugin .jar/.cs3 path (or companion .jar with sibling .cs3 manifest)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
+        item { Button(onClick = { loadPluginFile() }) { Text("Load plugin file") } }
         item { Text(status, style = MaterialTheme.typography.bodySmall) }
         item { HorizontalDivider() }
         item { Text("Repositories", style = MaterialTheme.typography.titleLarge) }
