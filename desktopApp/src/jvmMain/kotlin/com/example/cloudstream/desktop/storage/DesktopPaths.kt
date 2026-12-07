@@ -26,4 +26,8 @@ object DesktopPaths {
     fun bookmarksFile(): File = File(appDataDir(), "bookmarks.json")
 
     fun repositoriesFile(): File = File(appDataDir(), "repositories.json")
+
+    fun logsDir(): File = File(appDataDir(), "logs").also { it.mkdirs() }
+
+    fun logsFile(): File = File(logsDir(), "app.log")
 }
