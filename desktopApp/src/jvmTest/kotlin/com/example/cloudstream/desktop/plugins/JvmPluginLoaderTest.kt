@@ -97,6 +97,21 @@ class JvmPluginLoaderTest {
         assertEquals("com.example.ExampleProvider", failure.className)
     }
 
+    @Test
+    fun loadJar_zipPackage_returnsActionableFailure() {
+        val zip = jar(
+            tempDir,
+            "ExampleProvider.zip",
+            manifestJson = """{"name":"ZipProvider","pluginClassName":"com.example.ZipProvider","version":2}"""
+        )
+
+        val result = loader.loadJar(zip)
+
+        val failure = result as PluginLoadResult.Failure
+        assertTrue(failure.error.contains("Android/DEX plugin package"))
+        assertTrue(failure.error.contains("ADR-0012"))
+    }
+
     private fun jar(dir: File, name: String, manifestJson: String? = null): File {
         val file = File(dir, name)
         JarOutputStream(file.outputStream()).use { jos ->
