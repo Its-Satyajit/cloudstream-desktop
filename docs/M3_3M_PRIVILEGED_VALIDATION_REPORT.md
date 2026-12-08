@@ -52,3 +52,22 @@ Date: 2026-12-08 (local run)
 ## Security conclusion
 
 No fake completion. Host-safe descriptor evidence improved (raw openat/openat2/send checks). VM-dependent OOM/IPv6/seccomp remain environment-blocked. System is **not ready for trusted community extension experimentation**.
+
+## VM OOM-kill validation (M3.3m, disposable QEMU/KVM)
+
+Environment: Ubuntu 26.04.1 LTS VM (kernel 7.0.0-44-generic, x86_64, uid 1000, bwrap 0.11.1, systemd 259, cgroup2fs, Landlock ABI 8, java openjdk 21.0.13.1). QEMU/KVM on host.
+
+Test: `WorkerOomVmTest` (guarded `CS_VM_OOM_TEST=1`) with `LINUX_BUBBLEWRAP_RESOURCE_LIMITED` memory.max=160M, tasks=120, cpu=100%, jvm `-Xmx512m`, background 512MB allocation.
+
+Observed (real kernel evidence):
+- `memory.max=167772160` (160M)
+- `memory.current` climbed to `167772160`
+- `memory.events` delta: `max=41 oom=1 oom_kill=1` (before all zero)
+- worker died (`Worker closed stdout (EOF)`) during pressure
+- test process/VM survived; suite passed
+
+Classification: **worker-only cgroup OOM-kill VERIFIED (VM, Ubuntu 26.04.1, kernel 7.0.0-44, systemd 259, cgroup2)**.
+
+Not captured in this run: scope ActiveState after kill (scope cleaned before read; earlier lifecycle tests verified scope cleanup in normal/forced cases). Host not OOM-impacted (ran in disposable VM).
+
+Also fixed for Ubuntu VM: landlock helper source lookup (`../scripts/landlock_exec.c`) and bwrap/landlock ro-bind for `/etc/java-*` (JVM security config symlink).

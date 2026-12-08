@@ -66,6 +66,10 @@ class LinuxBubblewrapWorkerLauncher(
         roBindIfExists("/etc/ld.so.cache").let { if (it.isNotEmpty()) cmd += it }
         roBindIfExists("/etc/ld.so.conf").let { if (it.isNotEmpty()) cmd += it }
         roBindIfExists("/etc/ld.so.conf.d").let { if (it.isNotEmpty()) cmd += it }
+        // JVM security/config may resolve to /etc/java-* (Ubuntu/Debian). Read-only.
+        File("/etc").listFiles()?.filter { it.isDirectory && it.name.startsWith("java-") }?.sortedBy { it.name }?.forEach { d ->
+            roBindIfExists(d.absolutePath).let { if (it.isNotEmpty()) cmd += it }
+        }
         // Java command location may be under /usr; ensure resolved target is visible.
         bindJavaRuntime(cmd, javaCommand)
         // Writable sandbox dirs only.

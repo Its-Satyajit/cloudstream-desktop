@@ -36,6 +36,10 @@ class LinuxLandlockWorkerLauncher(
             listOf("/lib", "/lib64", "/bin", "/sbin", "/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d", "/proc", "/dev").forEach {
                 ll += listOf("--ro", it)
             }
+            // JVM security config may symlink to /etc/java-* (Ubuntu/Debian). Read-only.
+            File("/etc").listFiles()?.filter { it.isDirectory && it.name.startsWith("java-") }?.sortedBy { it.name }?.forEach { d ->
+                ll += listOf("--ro", d.absolutePath)
+            }
             classpath.forEach { entry ->
                 val p = runCatching { File(entry).canonicalFile.absolutePath }.getOrNull() ?: return@forEach
                 ll += listOf("--ro", p)
@@ -110,12 +114,16 @@ class LinuxLandlockWorkerLauncher(
         fun defaultHelperSource(): String {
             val env = System.getenv("CS_LANDLOCK_HELPER_SRC")
             if (!env.isNullOrBlank()) return env
+            val base = File(System.getProperty("user.dir") ?: ".")
             val candidates = listOf(
                 File("scripts/landlock_exec.c"),
-                File(System.getProperty("user.dir"), "scripts/landlock_exec.c"),
+                File(base, "scripts/landlock_exec.c"),
+                File(base, "../scripts/landlock_exec.c"),
+                File(base, "../../scripts/landlock_exec.c"),
                 File("/mnt/BLACK-BOX/Documents/Projects/cloudstream-desktop/scripts/landlock_exec.c"),
             )
-            return candidates.firstOrNull { it.isFile }?.absolutePath ?: File("scripts/landlock_exec.c").absolutePath
+            return candidates.firstOrNull { it.isFile }?.canonicalFile?.absolutePath
+                ?: error("landlock_exec.c not found; set CS_LANDLOCK_HELPER_SRC (searched: ${candidates.map { it.path }})")
         }
     }
 }
