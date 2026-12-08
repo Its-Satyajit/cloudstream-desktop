@@ -221,6 +221,63 @@ class WorkerFdAuditTest {
     }
 
     @Test
+    fun `inherited tcp listening socket is not usable inside landlocked worker`() {
+        assumeLinux()
+        val linker = Linker.nativeLinker()
+        val socketFn = linker.downcallHandle(linker.defaultLookup().find("socket").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+        val bindFn = linker.downcallHandle(linker.defaultLookup().find("bind").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT))
+        val listenFn = linker.downcallHandle(linker.defaultLookup().find("listen").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+        val getsocknameFn = linker.downcallHandle(linker.defaultLookup().find("getsockname").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS))
+        val fstatFn = linker.downcallHandle(linker.defaultLookup().find("fstat").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS))
+        val closeFn = linker.downcallHandle(linker.defaultLookup().find("close").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+        val accept4Fn = linker.downcallHandle(linker.defaultLookup().find("accept4").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_INT))
+        Arena.ofConfined().use { arena ->
+            val AF_INET = 2; val SOCK_STREAM = 1
+            val listenFd = (socketFn.invokeWithArguments(AF_INET, SOCK_STREAM, 0) as Int)
+            assertTrue(listenFd >= 0, "socket failed")
+            try {
+                val addr = arena.allocate(16L)
+                addr.fill(0)
+                addr.set(ValueLayout.JAVA_SHORT, 0L, AF_INET.toShort())
+                addr.set(ValueLayout.JAVA_BYTE, 4L, 127.toByte())
+                addr.set(ValueLayout.JAVA_BYTE, 7L, 1.toByte())
+                assertEquals(0, bindFn.invokeWithArguments(listenFd, addr, 16) as Int, "bind failed")
+                assertEquals(0, listenFn.invokeWithArguments(listenFd, 16) as Int, "listen failed")
+                val len = arena.allocate(ValueLayout.JAVA_INT)
+                len.set(ValueLayout.JAVA_INT, 0, 16)
+                getsocknameFn.invokeWithArguments(listenFd, addr, len)
+                val port = java.lang.Short.toUnsignedInt(java.lang.Short.reverseBytes(addr.get(ValueLayout.JAVA_SHORT, 2L)))
+                val st = arena.allocate(256L)
+                val sr = fstatFn.invokeWithArguments(listenFd, st) as Int
+                val hostIno = if (sr == 0) st.get(ValueLayout.JAVA_LONG, 8L) else -1L
+                val hostDev = if (sr == 0) st.get(ValueLayout.JAVA_LONG, 0L) else -1L
+                val hostMode = if (sr == 0) st.get(ValueLayout.JAVA_INT, 24L) else -1
+                // create pending connection so accept() would succeed if fd survived
+                val client = java.net.Socket()
+                client.connect(java.net.InetSocketAddress("127.0.0.1", port), 2000)
+                Thread.sleep(100)
+                val mgr = startLandlocked()
+                val exists = probe(mgr, "fd_exists", listenFd.toString())
+                val accept = probe(mgr, "fd_listen_accept", listenFd.toString())
+                val fstat = probe(mgr, "fd_fstat", listenFd.toString())
+                println("M3.3m-C1 FD_AUDIT listenFd=$listenFd port=$port hostDev=$hostDev hostIno=$hostIno hostMode=$hostMode exists=$exists accept=$accept fstat=$fstat")
+                assertFalse(exists.startsWith("FD:true"), "inherited listening socket fd must not survive: $exists")
+                assertFalse(accept.contains("FD_ACCEPT_OK"), "worker must not accept on inherited listening socket: $accept")
+                // host can still accept pending connection (worker did not consume it)
+                val accAddr = arena.allocate(128L)
+                val accLen = arena.allocate(ValueLayout.JAVA_INT)
+                accLen.set(ValueLayout.JAVA_INT, 0, 128)
+                val acceptedFd = (accept4Fn.invokeWithArguments(listenFd, accAddr, accLen, 2048) as Int)
+                assertTrue(acceptedFd >= 0, "host must still accept pending connection; worker must not have consumed it (acceptedFd=$acceptedFd)")
+                closeFn.invokeWithArguments(acceptedFd)
+                client.close()
+            } finally {
+                runCatching { closeFn.invokeWithArguments(listenFd) }
+            }
+        }
+    }
+
+    @Test
     fun `inherited unix datagram and pathname abstract sockets are not usable inside landlocked worker`() {
         assumeLinux()
         // UNIX datagram socketpair

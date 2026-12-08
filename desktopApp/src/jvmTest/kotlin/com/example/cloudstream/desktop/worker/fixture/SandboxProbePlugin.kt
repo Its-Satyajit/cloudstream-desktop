@@ -163,6 +163,37 @@ class SandboxProbeProvider : MainAPI() {
                     "FD_OPENAT2_OK"
                 }
             }.getOrElse { "FD_OPENAT2_ERR:${it.javaClass.simpleName}:${it.message}" }
+            "fd_listen_accept" -> runCatching {
+                val n = arg.toInt()
+                val linker = java.lang.foreign.Linker.nativeLinker()
+                val fstatFn = linker.downcallHandle(linker.defaultLookup().find("fstat").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.ADDRESS))
+                val accept4Fn = runCatching {
+                    linker.downcallHandle(linker.defaultLookup().find("accept4").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.ADDRESS, java.lang.foreign.ValueLayout.ADDRESS, java.lang.foreign.ValueLayout.JAVA_INT))
+                }.getOrNull()
+                val closeFn = linker.downcallHandle(linker.defaultLookup().find("close").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT))
+                val errnoFn = runCatching { linker.downcallHandle(linker.defaultLookup().find("__errno_location").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.ADDRESS)) }.getOrNull()
+                fun errno(): Int = if (errnoFn == null) -1 else (errnoFn.invokeWithArguments() as java.lang.foreign.MemorySegment).reinterpret(4).get(java.lang.foreign.ValueLayout.JAVA_INT, 0)
+                java.lang.foreign.Arena.ofConfined().use { arena ->
+                    val st = arena.allocate(256L)
+                    val sr = fstatFn.invokeWithArguments(n, st) as Int
+                    val stMode = if (sr == 0) st.get(java.lang.foreign.ValueLayout.JAVA_INT, 24L) else -1
+                    val stIno = if (sr == 0) st.get(java.lang.foreign.ValueLayout.JAVA_LONG, 8L) else -1L
+                    val stDev = if (sr == 0) st.get(java.lang.foreign.ValueLayout.JAVA_LONG, 0L) else -1L
+                    val ident = "dev=$stDev,ino=$stIno,mode=$stMode,fstat=$sr"
+                    if (accept4Fn == null) return@use "FD_ACCEPT:no_accept4:$ident"
+                    val addr = arena.allocate(128L)
+                    val len = arena.allocate(java.lang.foreign.ValueLayout.JAVA_INT)
+                    len.set(java.lang.foreign.ValueLayout.JAVA_INT, 0, 128)
+                    val SOCK_NONBLOCK = 2048
+                    val r = accept4Fn.invokeWithArguments(n, addr, len, SOCK_NONBLOCK) as Int
+                    if (r >= 0) {
+                        closeFn.invokeWithArguments(r)
+                        "FD_ACCEPT_OK:$ident:accepted=$r"
+                    } else {
+                        "FD_ACCEPT_ERR:$ident:errno=${errno()}"
+                    }
+                }
+            }.getOrElse { "FD_ACCEPT_EX:${it.javaClass.simpleName}:${it.message}" }
             "unix_path_connect" -> runCatching {
                 val path = arg
                 val addr = java.net.UnixDomainSocketAddress.of(path)
