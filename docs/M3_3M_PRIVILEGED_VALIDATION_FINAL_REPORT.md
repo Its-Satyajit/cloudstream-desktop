@@ -138,3 +138,17 @@ Evidence (host CachyOS 7.3.7, Landlock ABI 11, bwrap 0.13.1):
 Classification: **VERIFIED (this case)** — inherited UNIX listening socket descriptor was not usable inside the sandboxed worker; worker could not accept; host listener/resource remained host-side.
 
 Limitations: not an exhaustive UNIX-socket/FD audit (no datagram/listening-variant matrix beyond existing C1/C2 cases, no pathname client fd inheritance case, no SCM_RIGHTS, no full resource-identity comparison beyond host dev/ino/mode+EBADF). Does not prove Landlock alone blocked it (descriptor likely closed before Java exec in final worker config); result is for the final worker configuration. No seccomp; no hardened/untrusted-extension readiness claim.
+
+## M3.3m-C3 — Inherited UNIX datagram socket descriptor (host integration)
+
+Scope: bounded to inherited pathname-bound `AF_UNIX/SOCK_DGRAM` receiver; no stream/socketpair/SCM_RIGHTS/TCP/seccomp/OOM.
+
+- Setup (host test process): raw `socket(AF_UNIX,SOCK_DGRAM,0)` (no CLOEXEC), bound to unique temp pathname, fstat identity captured, second host dgram socket sent known payload `C3-DGRAM-PAYLOAD` before worker launch (sendto rc == payload length). Receiver kept open.
+- Worker probe (actual `LINUX_BUBBLEWRAP_LANDLOCKED`): `fd_exists`, `fd_fstat`, `fd_dgram_recv` (recvfrom MSG_DONTWAIT).
+- Host control: after probe, host recvfrom(MSG_DONTWAIT) on original receiver returned exact payload; sockets closed/path unlinked.
+
+Evidence (host CachyOS 7.3.7, Landlock ABI 11, bwrap 0.13.1):
+- `recvFd=136 path=/tmp/uds-dgram.../d.sock hostDev=12 hostIno=940344 hostMode=49663 pid=PID:2 exists=FD:false:/proc/2/fd/136 recv=FD_DGRAM_RECV_ERR:dev=-1,ino=-1,mode=-1,fstat=-1:errno=9:r=-1 fstat=FD_FSTAT_ERR:r=-1 payload=C3-DGRAM-PAYLOAD`
+- Host received exact queued payload after worker probe (test passed) => datagram queued before launch and not consumed by worker.
+
+Classification: **VERIFIED (this case, final worker config).** Inherited UNIX datagram receiver fd not usable in sandboxed worker (EBADF/errno=9 on fstat/recvfrom); queued datagram remained host-side. Mechanism not isolated (launcher fd-close vs Landlock/mount namespace) — evidence applies to final worker configuration, not Landlock alone. Not exhaustive descriptor isolation / not hardened / not trusted-extension ready.

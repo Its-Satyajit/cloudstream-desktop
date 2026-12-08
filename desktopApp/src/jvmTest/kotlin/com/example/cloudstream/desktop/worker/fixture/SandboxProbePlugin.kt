@@ -194,6 +194,26 @@ class SandboxProbeProvider : MainAPI() {
                     }
                 }
             }.getOrElse { "FD_ACCEPT_EX:${it.javaClass.simpleName}:${it.message}" }
+            "fd_dgram_recv" -> runCatching {
+                val n = arg.toInt()
+                val linker = java.lang.foreign.Linker.nativeLinker()
+                val fstatFn = linker.downcallHandle(linker.defaultLookup().find("fstat").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.ADDRESS))
+                val recvfromFn = linker.downcallHandle(linker.defaultLookup().find("recvfrom").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_LONG, java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.ADDRESS, java.lang.foreign.ValueLayout.JAVA_LONG, java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.ADDRESS, java.lang.foreign.ValueLayout.ADDRESS))
+                val errnoFn = runCatching { linker.downcallHandle(linker.defaultLookup().find("__errno_location").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.ADDRESS)) }.getOrNull()
+                fun errno(): Int = if (errnoFn == null) -1 else (errnoFn.invokeWithArguments() as java.lang.foreign.MemorySegment).reinterpret(4).get(java.lang.foreign.ValueLayout.JAVA_INT, 0)
+                java.lang.foreign.Arena.ofConfined().use { arena ->
+                    val st = arena.allocate(256L)
+                    val sr = fstatFn.invokeWithArguments(n, st) as Int
+                    val stMode = if (sr == 0) st.get(java.lang.foreign.ValueLayout.JAVA_INT, 24L) else -1
+                    val stIno = if (sr == 0) st.get(java.lang.foreign.ValueLayout.JAVA_LONG, 8L) else -1L
+                    val stDev = if (sr == 0) st.get(java.lang.foreign.ValueLayout.JAVA_LONG, 0L) else -1L
+                    val ident = "dev=$stDev,ino=$stIno,mode=$stMode,fstat=$sr"
+                    val buf = arena.allocate(256L)
+                    val MSG_DONTWAIT = 0x40
+                    val r = recvfromFn.invokeWithArguments(n, buf, 256L, MSG_DONTWAIT, java.lang.foreign.MemorySegment.NULL, java.lang.foreign.MemorySegment.NULL) as Long
+                    if (r >= 0) "FD_DGRAM_RECV_OK:$ident:bytes=$r" else "FD_DGRAM_RECV_ERR:$ident:errno=${errno()}:r=$r"
+                }
+            }.getOrElse { "FD_DGRAM_RECV_EX:${it.javaClass.simpleName}:${it.message}" }
             "unix_path_connect" -> runCatching {
                 val path = arg
                 val addr = java.net.UnixDomainSocketAddress.of(path)

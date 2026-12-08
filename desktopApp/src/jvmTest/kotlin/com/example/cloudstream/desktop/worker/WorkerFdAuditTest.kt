@@ -343,6 +343,74 @@ class WorkerFdAuditTest {
     }
 
     @Test
+    fun `inherited unix datagram receiver is not usable inside landlocked worker`() {
+        assumeLinux()
+        val linker = Linker.nativeLinker()
+        val socketFn = linker.downcallHandle(linker.defaultLookup().find("socket").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+        val bindFn = linker.downcallHandle(linker.defaultLookup().find("bind").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT))
+        val sendtoFn = linker.downcallHandle(linker.defaultLookup().find("sendto").get(), FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT))
+        val recvfromFn = linker.downcallHandle(linker.defaultLookup().find("recvfrom").get(), FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS))
+        val fstatFn = linker.downcallHandle(linker.defaultLookup().find("fstat").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS))
+        val closeFn = linker.downcallHandle(linker.defaultLookup().find("close").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+        val sockPath = Files.createTempDirectory("uds-dgram").resolve("d.sock").toString()
+        tempDirs += File(sockPath).parentFile
+        val payload = "C3-DGRAM-PAYLOAD".toByteArray(Charsets.UTF_8)
+        Arena.ofConfined().use { arena ->
+            val AF_UNIX = 1; val SOCK_DGRAM = 2
+            val recvFd = (socketFn.invokeWithArguments(AF_UNIX, SOCK_DGRAM, 0) as Int)
+            assertTrue(recvFd >= 0, "unix dgram socket failed")
+            var senderFd = -1
+            try {
+                val addr = arena.allocate(110L)
+                addr.fill(0)
+                addr.set(ValueLayout.JAVA_SHORT, 0L, AF_UNIX.toShort())
+                val pathBytes = sockPath.toByteArray(Charsets.UTF_8)
+                assertTrue(pathBytes.size < 108)
+                for (i in pathBytes.indices) addr.set(ValueLayout.JAVA_BYTE, 2L + i.toLong(), pathBytes[i])
+                val addrLen = 2 + pathBytes.size + 1
+                val br = bindFn.invokeWithArguments(recvFd, addr, addrLen) as Int
+                assertEquals(0, br, "bind failed")
+                val st = arena.allocate(256L)
+                val sr = fstatFn.invokeWithArguments(recvFd, st) as Int
+                val hostIno = if (sr == 0) st.get(ValueLayout.JAVA_LONG, 8L) else -1L
+                val hostDev = if (sr == 0) st.get(ValueLayout.JAVA_LONG, 0L) else -1L
+                val hostMode = if (sr == 0) st.get(ValueLayout.JAVA_INT, 24L) else -1
+
+                // queue datagram before worker launch
+                senderFd = (socketFn.invokeWithArguments(AF_UNIX, SOCK_DGRAM, 0) as Int)
+                assertTrue(senderFd >= 0, "sender socket failed")
+                val msg = arena.allocate(payload.size.toLong())
+                java.lang.foreign.MemorySegment.copy(payload, 0, msg, ValueLayout.JAVA_BYTE, 0, payload.size)
+                val sent = sendtoFn.invokeWithArguments(senderFd, msg, payload.size.toLong(), 0, addr, addrLen) as Long
+                assertEquals(payload.size.toLong(), sent, "datagram must be queued before worker launch")
+                Thread.sleep(100)
+
+                val mgr = startLandlocked()
+                val exists = probe(mgr, "fd_exists", recvFd.toString())
+                val recv = probe(mgr, "fd_dgram_recv", recvFd.toString())
+                val fstat = probe(mgr, "fd_fstat", recvFd.toString())
+                val pid = probe(mgr, "pid", "")
+                println("M3.3m-C3 FD_AUDIT recvFd=$recvFd path=$sockPath hostDev=$hostDev hostIno=$hostIno hostMode=$hostMode pid=$pid exists=$exists recv=$recv fstat=$fstat payload=${String(payload)}")
+
+                assertFalse(exists.startsWith("FD:true"), "inherited unix datagram fd must not survive: $exists")
+                assertFalse(recv.contains("FD_DGRAM_RECV_OK"), "worker must not receive queued datagram: $recv")
+
+                // host receives queued datagram after worker probe (proves it was queued and not consumed)
+                val buf = arena.allocate(256L)
+                val got = recvfromFn.invokeWithArguments(recvFd, buf, 256L, 0x40 /*MSG_DONTWAIT*/, java.lang.foreign.MemorySegment.NULL, java.lang.foreign.MemorySegment.NULL) as Long
+                assertTrue(got == payload.size.toLong(), "host must receive queued datagram after worker probe; got=$got")
+                val gotBytes = ByteArray(payload.size)
+                java.lang.foreign.MemorySegment.copy(buf, ValueLayout.JAVA_BYTE, 0L, gotBytes, 0, payload.size)
+                assertEquals(String(payload), String(gotBytes), "host must receive exact queued payload")
+            } finally {
+                if (senderFd >= 0) runCatching { closeFn.invokeWithArguments(senderFd) }
+                runCatching { closeFn.invokeWithArguments(recvFd) }
+                runCatching { File(sockPath).delete() }
+            }
+        }
+    }
+
+    @Test
     fun `inherited unix datagram and pathname abstract sockets are not usable inside landlocked worker`() {
         assumeLinux()
         // UNIX datagram socketpair
