@@ -152,3 +152,11 @@ Evidence (host CachyOS 7.3.7, Landlock ABI 11, bwrap 0.13.1):
 - Host received exact queued payload after worker probe (test passed) => datagram queued before launch and not consumed by worker.
 
 Classification: **VERIFIED (this case, final worker config).** Inherited UNIX datagram receiver fd not usable in sandboxed worker (EBADF/errno=9 on fstat/recvfrom); queued datagram remained host-side. Mechanism not isolated (launcher fd-close vs Landlock/mount namespace) — evidence applies to final worker configuration, not Landlock alone. Not exhaustive descriptor isolation / not hardened / not trusted-extension ready.
+
+## M3.3m-C4 — SCM_RIGHTS feasibility (production config, bounded)
+
+Scope: inspected actual production worker comms; no new production endpoint; no SCM_RIGHTS test-only exposure.
+
+- Production surfaces: worker IPC is stdin/stdout pipes only (WorkerProcessManager). Bubblewrap: `--unshare-user/pid/ipc/uts/net`, mount ns with `/proc`,`/dev`, tmpfs `/tmp`, sandbox binds, ro-bind `/usr` (+java/conf/classpath/extra binds); no `/run`/host tmp mount. Landlock applies FS rules before exec.
+- Evidence (host CachyOS 7.3.7, Landlock ABI 11, bwrap 0.13.1, `LINUX_BUBBLEWRAP_LANDLOCKED`): host abstract UNIX listener `m33m_c4_ce1ba999fa1a` in host netns + host pathname socket `/tmp/uds-c4-host.../c4.sock` (unmounted). Worker `PID:2` probes: `unix_abstract_connect` => `UNIX_ABSTRACT_CONNECT_DENIED:r=-1`; `unix_path_connect` => `UNIX_CONNECT_DENIED:SocketException:No such file or directory`.
+- Classification: **No reachable host UNIX socket endpoint observed in tested production config** (abstract isolated by netns; pathname hidden by mount/tmpfs). SCM_RIGHTS descriptor transfer via these routes **unavailable in tested config**. Not exhaustive proof against every descriptor-transfer mechanism; no test-only SCM_RIGHTS transfer performed.

@@ -411,6 +411,56 @@ class WorkerFdAuditTest {
     }
 
     @Test
+    fun `host unix socket endpoints unreachable from production landlocked worker`() {
+        assumeLinux()
+        // Abstract unix socket listener in host net namespace (control).
+        val absName = "m33m_c4_" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
+        val linker = Linker.nativeLinker()
+        val socketFn = linker.downcallHandle(linker.defaultLookup().find("socket").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+        val bindFn = linker.downcallHandle(linker.defaultLookup().find("bind").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT))
+        val listenFn = linker.downcallHandle(linker.defaultLookup().find("listen").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+        val closeFn = linker.downcallHandle(linker.defaultLookup().find("close").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+        val AF_UNIX = 1; val SOCK_STREAM = 1
+        val absFd = (socketFn.invokeWithArguments(AF_UNIX, SOCK_STREAM, 0) as Int)
+        assertTrue(absFd >= 0)
+        val pathSockDir = Files.createTempDirectory("uds-c4-host").toFile().also { tempDirs += it }
+        val pathSock = File(pathSockDir, "c4.sock").absolutePath
+        val pathFd = (socketFn.invokeWithArguments(AF_UNIX, SOCK_STREAM, 0) as Int)
+        assertTrue(pathFd >= 0)
+        try {
+            Arena.ofConfined().use { arena ->
+                // bind abstract listener
+                val a = arena.allocate(110L); a.fill(0)
+                a.set(ValueLayout.JAVA_SHORT, 0L, AF_UNIX.toShort())
+                val nb = absName.toByteArray(Charsets.UTF_8)
+                for (i in nb.indices) a.set(ValueLayout.JAVA_BYTE, 2L + 1L + i.toLong(), nb[i])
+                val absLen = 2 + 1 + nb.size
+                assertEquals(0, bindFn.invokeWithArguments(absFd, a, absLen) as Int)
+                assertEquals(0, listenFn.invokeWithArguments(absFd, 8) as Int)
+                // bind pathname listener in host-only dir (not mounted in sandbox)
+                val p = arena.allocate(110L); p.fill(0)
+                p.set(ValueLayout.JAVA_SHORT, 0L, AF_UNIX.toShort())
+                val pb = pathSock.toByteArray(Charsets.UTF_8)
+                for (i in pb.indices) p.set(ValueLayout.JAVA_BYTE, 2L + i.toLong(), pb[i])
+                val pLen = 2 + pb.size + 1
+                assertEquals(0, bindFn.invokeWithArguments(pathFd, p, pLen) as Int)
+                assertEquals(0, listenFn.invokeWithArguments(pathFd, 8) as Int)
+            }
+            val mgr = startLandlocked()
+            val absRes = probe(mgr, "unix_abstract_connect", absName)
+            val pathRes = probe(mgr, "unix_path_connect", pathSock)
+            val pid = probe(mgr, "pid", "")
+            println("M3.3m-C4 FD_AUDIT absName=$absName path=$pathSock pid=$pid abs=$absRes path=$pathRes")
+            assertFalse(absRes.contains("OK"), "abstract unix socket in host netns must not be connectable from sandbox: $absRes")
+            assertFalse(pathRes.contains("OK"), "host pathname unix socket must not be connectable from sandbox: $pathRes")
+        } finally {
+            runCatching { closeFn.invokeWithArguments(absFd) }
+            runCatching { closeFn.invokeWithArguments(pathFd) }
+            runCatching { File(pathSock).delete() }
+        }
+    }
+
+    @Test
     fun `inherited unix datagram and pathname abstract sockets are not usable inside landlocked worker`() {
         assumeLinux()
         // UNIX datagram socketpair
