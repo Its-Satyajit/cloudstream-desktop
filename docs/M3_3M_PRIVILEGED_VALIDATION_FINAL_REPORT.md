@@ -92,3 +92,29 @@ HEAD at validation: `cb3bb1f` (+ host-safe/doc commits as listed below)
 
 ## Security verdict
 No profile is fully hardened-VERIFIED. OOM-kill is now verified in disposable VM (strong cgroup evidence). Netns IPv6 isolation is evidenced by bwrap mechanism in VM. Not ready for trusted community extension execution.
+
+## M3.3m-D5a — Production worker lifecycle ownership (host integration)
+
+Scope: minimal production lifecycle owner (`DesktopWorkerLifecycle`) wired into `Main.kt` (install shutdown hook before window/workers; close on `onCloseRequest` then exit). No DI framework. No untrusted extension enablement.
+
+### What was added
+- `DesktopWorkerLifecycle` (`desktopApp/src/jvmMain/kotlin/com/example/cloudstream/desktop/worker/DesktopWorkerLifecycle.kt`): owns at most one `WorkerProcessManager`, idempotent/bounded close, single shutdown-hook registration, close-race guard.
+- `Main.kt`: installs hook at startup and closes lifecycle on normal Compose window close before `exitApplication()`.
+- Host-process fixture/tests: `DesktopWorkerLifecycleFixture.kt`, `DesktopWorkerLifecycleShutdownTest.kt`, `DesktopWorkerLifecycleTest.kt`.
+
+### Evidence (host CachyOS 7.3.7, bwrap 0.13.1, systemd 262, cgroup2fs, Landlock ABI 11)
+- Normal lifecycle termination (fixture uses production `DesktopWorkerLifecycle`; closes lifecycle then exits JVM): PASS. Before shutdown worker+descendant alive in scope cgroup; after exit app/worker/descendant gone, cgroup empty, scope inactive/dead.
+- JVM SIGTERM shutdown-hook cleanup (fixture installs production hook; parent sends SIGTERM): PASS. Before SIGTERM worker+descendant alive; after SIGTERM app/worker/descendant gone, cgroup empty, scope inactive/dead.
+- Focused owner tests: PASS (`DesktopWorkerLifecycleTest`).
+
+### Classification
+- Manager-close cleanup: **VERIFIED** (existing).
+- Normal Compose application shutdown wiring: **WIRED/INTEGRATION-TESTED via fixture** (real lifecycle code path; not a real Compose UI click test).
+- JVM SIGTERM shutdown-hook cleanup: **VERIFIED** for disposable fixture JVM.
+- Forced host process termination (SIGKILL/power loss): **NOT VERIFIED / NOT GUARANTEED** (shutdown hooks cannot guarantee).
+- Worker SIGKILL cleanup: **VERIFIED** in prior scope tests.
+
+### Limitations
+- No production worker manager is actually constructed by UI yet (lifecycle exists; lazy creation only). No claim that arbitrary in-flight plugin work is safely persisted.
+- No SIGKILL/power-loss guarantee.
+- No VM rerun for this D5a step; host evidence only.

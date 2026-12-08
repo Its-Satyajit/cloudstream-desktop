@@ -30,6 +30,7 @@ import com.example.cloudstream.desktop.ui.LogsScreen
 import com.example.cloudstream.desktop.ui.SettingsScreen
 import com.example.cloudstream.watchhistory.PersistedWatchHistoryRepository
 import com.example.cloudstream.watchhistory.WatchHistoryRepository
+import com.example.cloudstream.desktop.worker.DesktopWorkerLifecycle
 
 private enum class DesktopSection(val label: String) {
     HOME("Home"),
@@ -76,11 +77,16 @@ fun MainScreen(
 }
 
 fun main() = application {
+    val workerLifecycle = DesktopWorkerLifecycle()
+    workerLifecycle.installShutdownHook()
     val logStore = AppLogStore().also { it.append("CloudStream Desktop starting") }
     val repository = PersistedWatchHistoryRepository(FileWatchHistoryStorage())
     val bookmarks = PersistedBookmarkRepository(FileWatchHistoryStorage(DesktopPaths.bookmarksFile()))
     val settings = JsonSettingsStore(FileWatchHistoryStorage(DesktopPaths.settingsFile()))
-    Window(onCloseRequest = ::exitApplication, title = "CloudStream Desktop") {
+    Window(onCloseRequest = {
+        workerLifecycle.close()
+        exitApplication()
+    }, title = "CloudStream Desktop") {
         MainScreen(repository = repository, bookmarks = bookmarks, settings = settings, logStore = logStore)
     }
 }
