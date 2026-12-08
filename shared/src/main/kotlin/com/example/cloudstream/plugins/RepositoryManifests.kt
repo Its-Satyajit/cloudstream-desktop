@@ -14,6 +14,7 @@ import kotlinx.serialization.json.Json
 data class RepositoryInfo(
     val name: String = "",
     val description: String? = null,
+    val iconUrl: String? = null,
     @SerialName("manifestVersion") val manifestVersion: Int? = null,
     @SerialName("pluginLists") val pluginLists: List<String> = emptyList()
 )
@@ -32,7 +33,8 @@ data class PluginListEntry(
     val version: Int? = null,
     val language: String? = null,
     val tvTypes: List<String> = emptyList(),
-    val authors: List<String> = emptyList()
+    val authors: List<String> = emptyList(),
+    val fileHash: String? = null,
 )
 
 /** Entry from upstream cs-repos `repos-db.json` (shortlink/index list). */

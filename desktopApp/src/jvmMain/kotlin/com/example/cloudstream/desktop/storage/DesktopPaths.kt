@@ -23,9 +23,13 @@ object DesktopPaths {
 
     fun pluginsDir(): File = File(appDataDir(), "plugins").also { it.mkdirs() }
 
+    fun pluginDownloadsDir(): File = File(appDataDir(), "plugin-downloads").also { it.mkdirs() }
+
     fun bookmarksFile(): File = File(appDataDir(), "bookmarks.json")
 
     fun repositoriesFile(): File = File(appDataDir(), "repositories.json")
+
+    fun pluginDownloadsFile(): File = File(appDataDir(), "plugin-downloads.json")
 
     fun logsDir(): File = File(appDataDir(), "logs").also { it.mkdirs() }
 
