@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
@@ -134,48 +136,65 @@ fun HomeScreen(
             if (detail == null) {
                 Text("Select a result to load details.")
             } else {
-                Text(detail.name, style = MaterialTheme.typography.titleLarge)
-                detail.year?.let { Text("Year: $it") }
-                htmlToPlainText(detail.plot)?.let { Text(it) }
-                Text("Episodes: ${detail.episodes.size}")
-                Button(onClick = {
-                    scope.launch {
-                        bookmarks.addBookmark(
-                            BookmarkEntry(
-                                id = detail.id,
-                                name = detail.name,
-                                url = detail.url,
-                                apiName = detail.apiName,
-                                posterUrl = detail.posterUrl,
-                                type = detail.type
-                            )
-                        )
-                        status = "Bookmarked ${detail.name}"
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(detail.name, style = MaterialTheme.typography.titleLarge)
+                    detail.year?.let { Text("Year: $it") }
+                    htmlToPlainText(detail.plot)?.let { Text(it) }
+                    Text("Episodes: ${detail.episodes.size}")
+                    detail.episodes.forEach { ep ->
+                        val label = listOfNotNull(ep.season?.let { s -> "S$s" }, ep.episode?.let { e -> "E$e" }, ep.name)
+                            .joinToString(" ")
+                        Text("• $label")
                     }
-                }) { Text("Bookmark") }
-                detail.episodes.forEach { ep ->
-                    val label = listOfNotNull(ep.season?.let { s -> "S$s" }, ep.episode?.let { e -> "E$e" }, ep.name)
-                        .joinToString(" ")
-                    Text("• $label")
-                }
-                HorizontalDivider()
-                val preferredQuality = settings?.getString(SettingsKeys.PREFERRED_QUALITY).orEmpty()
-                val autoplay = settings?.getBoolean(SettingsKeys.AUTOPLAY_NEXT, false) == true
-                Text("Sources", style = MaterialTheme.typography.titleMedium)
-                if (preferredQuality.isNotBlank() || autoplay) {
-                    Text(
-                        "Playback prefs: quality=${preferredQuality.ifBlank { "auto" }}, autoplay=$autoplay",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                if (sources.isEmpty()) Text("No sources loaded.")
-                sources.forEach { source ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("${source.name}: ${source.url}", style = MaterialTheme.typography.bodySmall)
-                            Button(onClick = { playSource(detail, source) }) { Text("Open source") }
+                    HorizontalDivider()
+                    val preferredQuality = settings?.getString(SettingsKeys.PREFERRED_QUALITY).orEmpty()
+                    val autoplay = settings?.getBoolean(SettingsKeys.AUTOPLAY_NEXT, false) == true
+                    Text("Sources", style = MaterialTheme.typography.titleMedium)
+                    if (preferredQuality.isNotBlank() || autoplay) {
+                        Text(
+                            "Playback prefs: quality=${preferredQuality.ifBlank { "auto" }}, autoplay=$autoplay",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (sources.isEmpty()) Text("No sources loaded.")
+                    sources.forEach { source ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("${source.name}: ${source.url}", style = MaterialTheme.typography.bodySmall)
+                                Button(onClick = { playSource(detail, source) }) { Text("Open source") }
+                            }
                         }
                     }
+                }
+                HorizontalDivider()
+                // Persistent actions: always reachable regardless of content length.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                bookmarks.addBookmark(
+                                    BookmarkEntry(
+                                        id = detail.id,
+                                        name = detail.name,
+                                        url = detail.url,
+                                        apiName = detail.apiName,
+                                        posterUrl = detail.posterUrl,
+                                        type = detail.type
+                                    )
+                                )
+                                status = "Bookmarked ${detail.name}"
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Bookmark") }
+                    Button(
+                        onClick = { sources.firstOrNull()?.let { playSource(detail, it) } },
+                        enabled = sources.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Open source") }
                 }
                 playbackStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
