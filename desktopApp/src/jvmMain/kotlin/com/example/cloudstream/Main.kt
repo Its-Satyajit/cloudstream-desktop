@@ -33,6 +33,7 @@ import com.example.cloudstream.watchhistory.WatchHistoryRepository
 import com.example.cloudstream.desktop.worker.DesktopWorkerLifecycle
 import com.example.cloudstream.desktop.worker.WorkerBackedContentProvider
 import com.example.cloudstream.desktop.worker.WorkerLaunchConfig
+import com.example.cloudstream.desktop.playback.ExternalMpvLauncher
 import com.example.cloudstream.content.ContentProvider
 import com.example.cloudstream.content.DemoContentProvider
 import java.io.File
@@ -54,6 +55,7 @@ fun MainScreen(
     settings: JsonSettingsStore,
     logStore: AppLogStore,
     provider: ContentProvider,
+    playbackLauncher: com.example.cloudstream.desktop.playback.PlaybackLauncher = com.example.cloudstream.desktop.playback.DefaultPlaybackLauncher(),
 ) {
     var section by remember { mutableStateOf(DesktopSection.HOME) }
 
@@ -71,7 +73,7 @@ fun MainScreen(
             }
             Column(modifier = Modifier.fillMaxSize()) {
                 when (section) {
-                    DesktopSection.HOME -> HomeScreen(provider = provider, bookmarks = bookmarks, settings = settings)
+                    DesktopSection.HOME -> HomeScreen(provider = provider, playbackLauncher = playbackLauncher, bookmarks = bookmarks, settings = settings)
                     DesktopSection.CONTINUE_WATCHING -> ContinueWatchingScreen(repository = repository)
                     DesktopSection.BOOKMARKS -> BookmarksScreen(repository = bookmarks)
                     DesktopSection.EXTENSIONS -> ExtensionsScreen()
@@ -134,13 +136,17 @@ fun main() = application {
     val logStore = AppLogStore().also { it.append("CloudStream Desktop starting") }
     val provider = loadRealProvider(logStore, workerLifecycle)
     logStore.append("Active content provider: ${provider.name}")
+    val playbackLauncher = ExternalMpvLauncher()
+    Runtime.getRuntime().addShutdownHook(Thread({ runCatching { playbackLauncher.close() } }, "cs-mpv-shutdown"))
+    logStore.append("Playback backend: external mpv (${ExternalMpvLauncher.resolveMpvExecutable()})")
     val repository = PersistedWatchHistoryRepository(FileWatchHistoryStorage())
     val bookmarks = PersistedBookmarkRepository(FileWatchHistoryStorage(DesktopPaths.bookmarksFile()))
     val settings = JsonSettingsStore(FileWatchHistoryStorage(DesktopPaths.settingsFile()))
     Window(onCloseRequest = {
+        playbackLauncher.close()
         workerLifecycle.close()
         exitApplication()
     }, title = "CloudStream Desktop") {
-        MainScreen(repository = repository, bookmarks = bookmarks, settings = settings, logStore = logStore, provider = provider)
+        MainScreen(repository = repository, bookmarks = bookmarks, settings = settings, logStore = logStore, provider = provider, playbackLauncher = playbackLauncher)
     }
 }
