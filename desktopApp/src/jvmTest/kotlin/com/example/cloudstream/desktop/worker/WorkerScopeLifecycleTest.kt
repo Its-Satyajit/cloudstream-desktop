@@ -234,6 +234,46 @@ class WorkerScopeLifecycleTest {
     }
 
     @Test
+    fun `no orphan scope when compiled landlock helper fails before exec`() {
+        assumeLinux(); assumeTrue(hasBwrap() && hasSystemdRun())
+        val badSrc = File(stagingRoot, "bad_landlock_exec.c")
+        badSrc.writeText("#include <unistd.h>\nint main(void){ write(2,\"bad-helper\\n\",11); _exit(42); }\n")
+        val unit = "cs-j1-badhelper-${System.nanoTime()}.scope"
+        val badLauncher = LinuxLandlockWorkerLauncher(helperSourcePath = badSrc.absolutePath)
+        val launcher = SystemdResourceLimitedLauncher(
+            delegate = badLauncher,
+            limits = ResourceLimits(memoryMax = "256M", tasksMax = 120, cpuQuota = "100%"),
+            unitName = unit,
+        )
+        val cfg = WorkerLaunchConfig(
+            classpath = testClasspath(),
+            programArgs = listOf("--fixture-root=${stagingRoot.canonicalFile.absolutePath}"),
+            handshakeTimeout = Duration.ofSeconds(10),
+            shutdownTimeout = Duration.ofSeconds(5),
+            executionMode = WorkerExecutionMode.LINUX_BUBBLEWRAP_LANDLOCKED,
+            sandboxLauncher = launcher,
+            sandboxStagingRoot = stagingRoot.canonicalFile,
+        )
+        val mgr = WorkerProcessManager(cfg); managers += mgr
+        val ex = assertThrows(Throwable::class.java) { mgr.start() }
+        println("M3.3m bad-helper err=${ex.message}")
+        val evidence = cleanupEvidence(unit, "bad-landlock-helper-exec")
+        println("M3.3m bad-helper $evidence")
+        assertTrue(evidence.contains("procs=[]"), "no orphan procs: $evidence")
+        // fail-closed: manager not running
+        assertThrows(Throwable::class.java) { mgr.loadExtension(stagedArtifact.stagedPath.toString()) }
+        // recovery
+        val unit2 = "cs-j1-badhelper-recover-${System.nanoTime()}.scope"
+        val okLauncher = SystemdResourceLimitedLauncher(delegate = LinuxBubblewrapWorkerLauncher(), limits = ResourceLimits(memoryMax = "256M", tasksMax = 120, cpuQuota = "100%"), unitName = unit2)
+        val cfg2 = WorkerLaunchConfig(classpath = testClasspath(), programArgs = listOf("--fixture-root=${stagingRoot.canonicalFile.absolutePath}"), handshakeTimeout = Duration.ofSeconds(10), shutdownTimeout = Duration.ofSeconds(5), executionMode = WorkerExecutionMode.LINUX_BUBBLEWRAP_RESOURCE_LIMITED, sandboxLauncher = okLauncher, sandboxStagingRoot = stagingRoot.canonicalFile)
+        val mgr2 = WorkerProcessManager(cfg2); managers += mgr2
+        mgr2.start(); mgr2.loadExtension(stagedArtifact.stagedPath.toString())
+        val ok = mgr2.search("pid|", providerName = "SandboxProbeProvider").single().name
+        assertTrue(ok.startsWith("PID:"))
+        runCatching { mgr2.shutdown() }
+    }
+
+    @Test
     fun `scope and descendant cleaned after forced worker kill`() {
         assumeLinux(); assumeTrue(hasBwrap() && hasSystemdRun())
         val unit = "cs-j1-desc-${System.nanoTime()}.scope"
