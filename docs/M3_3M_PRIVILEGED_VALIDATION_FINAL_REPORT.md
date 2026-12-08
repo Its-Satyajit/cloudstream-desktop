@@ -1,0 +1,77 @@
+# M3.3m Privileged Validation Final Report (partial)
+
+Branch: `experiment/plugin-worker-m33`
+HEAD at validation: `cb3bb1f` (+ host-safe/doc commits as listed below)
+
+## Environments
+
+### Host (CachyOS, non-disposable)
+- Linux 7.3.7-2-cachyos x86_64, uid 1000
+- bwrap 0.13.1, Landlock ABI 11, cgroup2fs, systemd 262
+- Java (host toolchain used for gradle)
+- No global IPv6; not safe for OOM-kill tests
+
+### Guest (disposable QEMU/KVM VM)
+- Ubuntu 26.04.1 LTS, kernel `7.0.0-44-generic` x86_64, uid 1000
+- bwrap 0.11.1, Landlock ABI 8, cgroup2fs controllers cpu/io/memory/hugetlb/pids/rdma/misc
+- systemd 259 (259.9-0ubuntu0.1), openjdk 21.0.13.1, python 3.14.4, strace 6.19
+- seccomp actions avail/logged include kill_process/kill_thread/trap/errno/user_notif/trace/log/allow
+- QEMU: `qemu-system-x86_64 -enable-kvm -m 8192 -smp 4 -cpu host`, usernet `127.0.0.1:2222->22`
+- AppArmor restricts unprivileged userns (`kernel.apparmor_restrict_unprivileged_userns=1`) but bwrap works (apparmor profile)
+
+## Repo sync
+- VM refreshed to `cb3bb1f` via git bundle (`/tmp/cs-m33m.bundle`); VM-only `gradle.properties` java.home retained locally. No AGENTS.md/.scratch transferred.
+
+## Workstream results
+
+### A) IPv6 LAN isolation (VM) — PARTIAL/VERIFIED for bwrap-netns mechanism
+- Controlled ULA topology on disposable VM: `dummy6` with `fd00:9::1/64` (global, nodad), TCP listener on `[fd00:9::1]:19999`.
+- Positive control: host-side python connected to `fd00:9::1:19999` and received `ok` (1 accepted connection).
+- Negative (bwrap `--unshare-net`, same primitive as worker): connect to `fd00:9::1:19999` => `OSError [Errno 101] Network is unreachable`; interfaces showed only `lo` (::1); IPv6 routes empty; no additional accepted connections.
+- Evidence source: VM command output (manual harness in disposable VM).
+- Not completed: "actual CloudStream worker" process launched against this specific ULA endpoint (used bwrap directly; same netns primitive). veth-peer-in-netns topology had DAD/routing setup issue; cleaned up. VM apparmor blocked unprivileged `unshare --user --net --map-root-user` for manual veth netns (not a worker isolation failure).
+
+### B) JVM seccomp observation — NOT VERIFIED (trace capture incomplete)
+- strace 6.19 present in VM. Attempted `strace -f -o /tmp/worker.trace ... ./gradlew :desktopApp:test --tests WorkerSandboxLinuxTest...` but gradle run under strace failed (BUILD FAILED, 56s); trace file contained 47254 lines mostly gradle/JVM noise and no `landlock_exec` marker.
+- No `SECCOMP_RET_LOG` filter installed; no kernel audit/log capture of seccomp actions. Seccomp logging marked UNVERIFIED.
+- Existing feasibility remains: no enforcing filter.
+
+### C) Descriptor/socket tests — PARTIAL (host-safe)
+- Verified (host+VM-capable tests): regular file + dir fds not usable; raw openat/openat2 on inherited dir fd did not leak sentinel (ENOENT/denied); fstat returned metadata only (no content leak); inherited TCP connected socket not usable; raw send on inherited TCP socket failed and host endpoint received no data (`NO_DATA:SocketTimeoutException`); unix socketpair, pathname unix socket, abstract unix socket not usable/connect denied.
+- Not verified: TCP listening-socket fd inheritance variant; UNIX datagram/listening variant beyond tested cases; raw connect() errno matrix; exhaustive fd scan.
+
+### D) Worker lifecycle completion — PARTIAL
+- Verified (M3.3j/M3.3m existing): invalid java command cleanup, handshake timeout cleanup, request timeout cleanup, plugin load failure cleanup, bwrap startup failure cleanup, normal shutdown, forced kill -9, repeated launch/shutdown/double-close.
+- Not verified: host-application-shutdown fixture, Landlock helper failure path, plugin init crash path, full descendant-process tree evidence for every case.
+
+### E) OOM scope cleanup evidence — PARTIAL (OOM kill verified)
+- VM OOM-kill verified (`WorkerOomVmTest`, CS_VM_OOM_TEST=1): memory.max=167772160, memory.current hit 167772160, memory.events delta max=41 oom=1 oom_kill=1, worker died (EOF), VM/test survived. PASS in disposable VM.
+- Scope state/cgroup not captured after kill (scope disappeared before read; `scope=null`). Cleanup not timestamped for OOM case.
+
+### F) Landlock ABI compatibility — PARTIAL
+- Host ABI 11, VM ABI 8. Tests run on both where possible. No ABI9+ features claimed verified. Policy still broad.
+
+## Tests run
+
+### VM (Ubuntu 26.04.1)
+- `./gradlew :plugin-worker:test --no-daemon` — PASS
+- `./gradlew :desktopApp:test --tests WorkerSandboxLinuxTest --no-daemon` — PASS (after /etc/java-* bind fix)
+- `./gradlew :desktopApp:test --tests WorkerLandlockEnforcementTest --no-daemon` — PASS (after /etc/java-* + helper path fixes)
+- `CS_VM_OOM_TEST=1 ./gradlew :desktopApp:test --tests WorkerOomVmTest --no-daemon` — PASS (OOM evidence captured)
+- IPv6 ULA bwrap-netns harness — PASS (negative connect + lo-only routes/interfaces)
+
+### Host (CachyOS)
+- `./gradlew :desktopApp:test --tests WorkerFdAuditTest --no-configuration-cache --no-build-cache` — PASS
+- Required suites: `./gradlew :plugin-worker:test :desktopApp:test --tests WorkerProcessManagerTest --tests WorkerPluginExecutionTest --tests WorkerSandboxLinuxTest --tests WorkerSecurityValidationTest --tests WorkerLandlockEnforcementTest --tests WorkerCgroupResourceTest --tests WorkerNetworkIsolationTest --tests WorkerFdAuditTest --tests WorkerScopeLifecycleTest --tests DexCompatibilityAdapterTest --no-configuration-cache --no-build-cache` — PASS (BUILD SUCCESSFUL in 2m 54s)
+- `./gradlew build --no-configuration-cache --no-build-cache` — PASS
+
+## Remaining unverified
+- IPv6 LAN with "actual worker process" against ULA endpoint (bwrap mechanism proven; worker-level not re-run with ULA)
+- seccomp RET_LOG capture / strace of actual isolated worker command
+- TCP listening/UNIX datagram/listening fd variants; raw connect() errno matrix; exhaustive fd scan
+- lifecycle: host-app shutdown, Landlock helper failure, plugin init crash, descendant-tree proof
+- OOM scope cleanup timestamp/state capture
+- Landlock ABI6+ rights / minimization / RESOLVE_UNIX handling
+
+## Security verdict
+No profile is fully hardened-VERIFIED. OOM-kill is now verified in disposable VM (strong cgroup evidence). Netns IPv6 isolation is evidenced by bwrap mechanism in VM. Not ready for trusted community extension execution.
