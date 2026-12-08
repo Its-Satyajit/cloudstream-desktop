@@ -136,7 +136,7 @@ fun HomeScreen(
             } else {
                 Text(detail.name, style = MaterialTheme.typography.titleLarge)
                 detail.year?.let { Text("Year: $it") }
-                detail.plot?.let { Text(it) }
+                htmlToPlainText(detail.plot)?.let { Text(it) }
                 Text("Episodes: ${detail.episodes.size}")
                 Button(onClick = {
                     scope.launch {
