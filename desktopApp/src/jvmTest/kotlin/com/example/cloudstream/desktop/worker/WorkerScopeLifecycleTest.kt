@@ -356,16 +356,20 @@ class WorkerScopeLifecycleTest {
         assertTrue(ok.startsWith("PID:"), "known-good plugin should work after init failure in same worker: $ok")
         assertTrue(mgr.isAlive(), "worker still alive after recovery load/search")
 
-        // Normal shutdown, then verify final scope/cgroup cleanup.
+        // Normal shutdown (production cleanup guarantee for this policy = whole-worker/scope shutdown).
         mgr.shutdown()
+        val childAliveAfterShutdown = sleepChild != null && ProcessHandle.of(sleepChild.pid).map { it.isAlive }.orElse(false)
+        val procsAfterShutdown = cgroupProcs(cg)
+        println("M3.3m-initfail AFTER_SHUTDOWN childAliveAfterShutdown=$childAliveAfterShutdown procsAfterShutdown=$procsAfterShutdown")
         val evidence = cleanupEvidence(unit, "initfail-child")
         println("M3.3m-initfail evidence=$evidence")
 
-        // Safety: if the child leaked (implementation did not clean it up on init failure),
-        // ensure it is not left behind by the test itself.
-        if (sleepChild != null) {
-            ProcessHandle.of(sleepChild.pid).ifPresent { if (it.isAlive) { println("M3.3m-initfail safetyKillLeakedChild hostPid=${sleepChild.pid}"); it.destroyForcibly() } }
-        }
+        // Safety: only AFTER recording production cleanup result. Do not count this as production cleanup.
+        val safetyKillUsed = if (sleepChild != null && ProcessHandle.of(sleepChild.pid).map { it.isAlive }.orElse(false)) {
+            println("M3.3m-initfail safetyKillLeakedChild hostPid=${sleepChild.pid} (post-evidence safety only)")
+            ProcessHandle.of(sleepChild.pid).get().destroyForcibly(); true
+        } else false
+        println("M3.3m-initfail safetyKillUsed=$safetyKillUsed")
 
         // Final scope cleanup is the hard cleanup guarantee (systemd scope/cgroup kill on shutdown).
         assertTrue(evidence.contains("procs=[]"), "no orphan procs after shutdown: $evidence")
@@ -373,9 +377,8 @@ class WorkerScopeLifecycleTest {
         val procsFinal = cgroupProcs(stFinal["ControlGroup"] ?: cg)
         assertTrue(procsFinal.isEmpty(), "cgroup must be empty after shutdown: $procsFinal")
 
-        // Evidence for report classification: was the init-started child cleaned before worker shutdown?
-        // (worker stays alive by design; child cleanup at init-failure time is a separate property from scope cleanup at shutdown)
-        println("M3.3m-initfail CLASSIFICATION_EVIDENCE childCleanedBeforeShutdown=${!childAliveBeforeShutdown} finalScopeProcsEmpty=${procsFinal.isEmpty()} workerRecoveredInSameWorker=true")
+        // Evidence for report classification (policy = Option C: no per-plugin child cleanup on init failure; guarantee = scope shutdown).
+        println("M3.3m-initfail CLASSIFICATION_EVIDENCE childCleanedBeforeShutdown=${!childAliveBeforeShutdown} childAliveAfterShutdown=$childAliveAfterShutdown safetyKillUsed=$safetyKillUsed finalScopeProcsEmpty=${procsFinal.isEmpty()} workerRecoveredInSameWorker=true")
     }
     @Test
     fun `scope and descendant cleaned after forced worker kill`() {
