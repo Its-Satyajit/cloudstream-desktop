@@ -194,4 +194,80 @@ class WorkerScopeLifecycleTest {
         val evidence = cleanupEvidence(unit, "bad-bwrap")
         assertTrue(evidence.contains("procs=[]"), "no orphan procs: $evidence")
     }
+
+    @Test
+    fun `no orphan scope when landlock helper source is missing`() {
+        assumeLinux(); assumeTrue(hasBwrap() && hasSystemdRun())
+        val unit = "cs-j1-badlandlock-${System.nanoTime()}.scope"
+        val badLauncher = LinuxLandlockWorkerLauncher(helperSourcePath = "/no/such/landlock_exec.c")
+        val launcher = SystemdResourceLimitedLauncher(
+            delegate = badLauncher,
+            limits = ResourceLimits(memoryMax = "256M", tasksMax = 120, cpuQuota = "100%"),
+            unitName = unit,
+        )
+        val cfg = WorkerLaunchConfig(
+            classpath = testClasspath(),
+            programArgs = listOf("--fixture-root=${stagingRoot.canonicalFile.absolutePath}"),
+            handshakeTimeout = Duration.ofSeconds(10),
+            shutdownTimeout = Duration.ofSeconds(5),
+            executionMode = WorkerExecutionMode.LINUX_BUBBLEWRAP_LANDLOCKED,
+            sandboxLauncher = launcher,
+            sandboxStagingRoot = stagingRoot.canonicalFile,
+        )
+        val mgr = WorkerProcessManager(cfg); managers += mgr
+        val ex = assertThrows(Throwable::class.java) { mgr.start() }
+        println("M3.3m bad-landlock err=${ex.message}")
+        val evidence = cleanupEvidence(unit, "bad-landlock-helper")
+        println("M3.3m bad-landlock $evidence")
+        assertTrue(evidence.contains("procs=[]"), "no orphan procs: $evidence")
+        // fail-closed: no unsandboxed fallback, manager not running
+        assertThrows(Throwable::class.java) { mgr.loadExtension(stagedArtifact.stagedPath.toString()) }
+        // recovery
+        val unit2 = "cs-j1-badlandlock-recover-${System.nanoTime()}.scope"
+        val okLauncher = SystemdResourceLimitedLauncher(delegate = LinuxBubblewrapWorkerLauncher(), limits = ResourceLimits(memoryMax = "256M", tasksMax = 120, cpuQuota = "100%"), unitName = unit2)
+        val cfg2 = WorkerLaunchConfig(classpath = testClasspath(), programArgs = listOf("--fixture-root=${stagingRoot.canonicalFile.absolutePath}"), handshakeTimeout = Duration.ofSeconds(10), shutdownTimeout = Duration.ofSeconds(5), executionMode = WorkerExecutionMode.LINUX_BUBBLEWRAP_RESOURCE_LIMITED, sandboxLauncher = okLauncher, sandboxStagingRoot = stagingRoot.canonicalFile)
+        val mgr2 = WorkerProcessManager(cfg2); managers += mgr2
+        mgr2.start(); mgr2.loadExtension(stagedArtifact.stagedPath.toString())
+        val ok = mgr2.search("pid|", providerName = "SandboxProbeProvider").single().name
+        assertTrue(ok.startsWith("PID:"))
+        runCatching { mgr2.shutdown() }
+    }
+
+    @Test
+    fun `scope and descendant cleaned after forced worker kill`() {
+        assumeLinux(); assumeTrue(hasBwrap() && hasSystemdRun())
+        val unit = "cs-j1-desc-${System.nanoTime()}.scope"
+        val mgr = startLimited(unit)
+        mgr.start(); mgr.loadExtension(stagedArtifact.stagedPath.toString())
+        val resp = mgr.search("spawn_child_sleep|30", providerName = "SandboxProbeProvider")
+        val sandboxChildPid = resp.single().name.removePrefix("CHILD_PID:").trim().toLong()
+        val hostPid = mgr.hostProcessPid() ?: error("no host pid")
+        val stBefore = scopeState(unit)
+        val procsBefore = cgroupProcs(stBefore["ControlGroup"] ?: "")
+        println("M3.3m-desc unit=$unit workerHostPid=$hostPid sandboxChildPid=$sandboxChildPid cg=${stBefore["ControlGroup"]} procsBefore=$procsBefore")
+        assertTrue(procsBefore.size >= 2, "expected worker + descendant in cgroup: $procsBefore")
+        // force kill worker host pid (simulates abrupt death)
+        ProcessHandle.of(hostPid).ifPresent { it.destroyForcibly() }
+        runCatching { mgr.shutdown() }
+        // wait for cleanup
+        var scopeGone = false
+        var remaining = listOf<String>()
+        for (i in 1..40) {
+            Thread.sleep(250)
+            val st = scopeState(unit)
+            remaining = cgroupProcs(st["ControlGroup"] ?: "")
+            if ((st["ActiveState"] == "inactive" || st["ActiveState"] == "failed") && remaining.isEmpty()) { scopeGone = true; break }
+        }
+        val evidence = cleanupEvidence(unit, "forced-kill-descendant")
+        println("M3.3m-desc scopeGone=$scopeGone remaining=$remaining evidence=$evidence")
+        assertTrue(remaining.isEmpty(), "descendant(s) must be gone from cgroup: $remaining")
+        assertTrue(evidence.contains("procs=[]"), "no orphan procs: $evidence")
+        // recovery
+        val unit2 = "cs-j1-desc-recover-${System.nanoTime()}.scope"
+        val mgr2 = startLimited(unit2)
+        mgr2.start(); mgr2.loadExtension(stagedArtifact.stagedPath.toString())
+        val ok = mgr2.search("pid|", providerName = "SandboxProbeProvider").single().name
+        assertTrue(ok.startsWith("PID:"))
+        runCatching { mgr2.shutdown() }
+    }
 }

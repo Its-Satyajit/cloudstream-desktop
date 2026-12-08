@@ -64,6 +64,11 @@ class SandboxProbeProvider : MainAPI() {
                 "ROUTES4=" + v4.size + ";ROUTES6=" + v6.size + ";V4=" + v4.joinToString("|") + ";V6=" + v6.take(3).joinToString("|")
             }.getOrElse { "ROUTES_ERR:${it.javaClass.simpleName}:${it.message}" }
             "pid" -> "PID:${ProcessHandle.current().pid()}"
+            "spawn_child_sleep" -> runCatching {
+                val secs = arg.toLongOrNull() ?: 30L
+                val proc = ProcessBuilder("sleep", secs.toString()).start()
+                "CHILD_PID:${proc.pid()}"
+            }.getOrElse { "CHILD_ERR:${it.javaClass.simpleName}:${it.message}" }
             "read_thread" -> runThreaded { runCatching { File(arg).readText(); "READ_OK" }.getOrElse { "READ_DENIED:${it.javaClass.simpleName}:${it.message}" } }
             "write_thread" -> runThreaded { runCatching { File(arg).writeText("pwned"); "WRITE_OK" }.getOrElse { "WRITE_DENIED:${it.javaClass.simpleName}:${it.message}" } }
             "read_many_threads" -> runManyThreads(4) { runCatching { File(arg).readText(); "READ_OK" }.getOrElse { "READ_DENIED:${it.javaClass.simpleName}:${it.message}" } }
