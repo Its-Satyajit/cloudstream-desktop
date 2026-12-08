@@ -38,11 +38,14 @@ class RestrictedPublicHttpProxy(
     fun start() {
         check(!running.get()) { "proxy already started" }
         Files.deleteIfExists(socketPath)
-        socketPath.parent?.let { Files.createDirectories(it) }
+        socketPath.parent?.let {
+            Files.createDirectories(it)
+            runCatching { Files.setPosixFilePermissions(it, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")) }
+        }
         val ch = ServerSocketChannel.open(StandardProtocolFamily.UNIX)
         ch.bind(UnixDomainSocketAddress.of(socketPath))
-        // Allow sandbox-mapped uid to connect through the bind-mounted socket.
-        runCatching { Files.setPosixFilePermissions(socketPath, java.nio.file.attribute.PosixFilePermissions.fromString("rw-rw-rw-")) }
+        // Restrict to owner; bwrap worker runs as same uid in userns.
+        runCatching { Files.setPosixFilePermissions(socketPath, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")) }
         server = ch
         running.set(true)
         pool.submit {
