@@ -278,6 +278,71 @@ class WorkerFdAuditTest {
     }
 
     @Test
+    fun `inherited unix listening socket is not usable inside landlocked worker`() {
+        assumeLinux()
+        val linker = Linker.nativeLinker()
+        val socketFn = linker.downcallHandle(linker.defaultLookup().find("socket").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+        val bindFn = linker.downcallHandle(linker.defaultLookup().find("bind").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT))
+        val listenFn = linker.downcallHandle(linker.defaultLookup().find("listen").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+        val connectFn = linker.downcallHandle(linker.defaultLookup().find("connect").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT))
+        val fstatFn = linker.downcallHandle(linker.defaultLookup().find("fstat").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS))
+        val closeFn = linker.downcallHandle(linker.defaultLookup().find("close").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+        val accept4Fn = linker.downcallHandle(linker.defaultLookup().find("accept4").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_INT))
+        val sockPath = Files.createTempDirectory("uds-listen").resolve("l.sock").toString()
+        tempDirs += File(sockPath).parentFile
+        Arena.ofConfined().use { arena ->
+            val AF_UNIX = 1; val SOCK_STREAM = 1
+            val listenFd = (socketFn.invokeWithArguments(AF_UNIX, SOCK_STREAM, 0) as Int)
+            assertTrue(listenFd >= 0, "unix socket failed")
+            var clientFd = -1
+            try {
+                val addr = arena.allocate(110L)
+                addr.fill(0)
+                addr.set(ValueLayout.JAVA_SHORT, 0L, AF_UNIX.toShort())
+                val pathBytes = sockPath.toByteArray(Charsets.UTF_8)
+                assertTrue(pathBytes.size < 108, "socket path too long")
+                for (i in pathBytes.indices) addr.set(ValueLayout.JAVA_BYTE, 2L + i.toLong(), pathBytes[i])
+                val addrLen = 2 + pathBytes.size + 1
+                val br = bindFn.invokeWithArguments(listenFd, addr, addrLen) as Int
+                assertEquals(0, br, "bind failed errno=see-rc")
+                assertEquals(0, listenFn.invokeWithArguments(listenFd, 16) as Int, "listen failed errno=see-rc")
+                val st = arena.allocate(256L)
+                val sr = fstatFn.invokeWithArguments(listenFd, st) as Int
+                val hostIno = if (sr == 0) st.get(ValueLayout.JAVA_LONG, 8L) else -1L
+                val hostDev = if (sr == 0) st.get(ValueLayout.JAVA_LONG, 0L) else -1L
+                val hostMode = if (sr == 0) st.get(ValueLayout.JAVA_INT, 24L) else -1
+                // create pending client connection before worker probe
+                clientFd = (socketFn.invokeWithArguments(AF_UNIX, SOCK_STREAM, 0) as Int)
+                assertTrue(clientFd >= 0, "client socket failed")
+                val cr = connectFn.invokeWithArguments(clientFd, addr, addrLen) as Int
+                assertEquals(0, cr, "client connect failed errno=see-rc")
+                Thread.sleep(100)
+
+                val mgr = startLandlocked()
+                val exists = probe(mgr, "fd_exists", listenFd.toString())
+                val accept = probe(mgr, "fd_listen_accept", listenFd.toString())
+                val fstat = probe(mgr, "fd_fstat", listenFd.toString())
+                println("M3.3m-C2 FD_AUDIT listenFd=$listenFd path=$sockPath hostDev=$hostDev hostIno=$hostIno hostMode=$hostMode exists=$exists accept=$accept fstat=$fstat")
+
+                assertFalse(exists.startsWith("FD:true"), "inherited unix listening socket fd must not survive: $exists")
+                assertFalse(accept.contains("FD_ACCEPT_OK"), "worker must not accept on inherited unix listening socket: $accept")
+
+                // host can still accept pending connection (worker did not consume it)
+                val accAddr = arena.allocate(110L)
+                val accLen = arena.allocate(ValueLayout.JAVA_INT)
+                accLen.set(ValueLayout.JAVA_INT, 0, 110)
+                val acceptedFd = (accept4Fn.invokeWithArguments(listenFd, accAddr, accLen, 2048 /*SOCK_NONBLOCK*/) as Int)
+                assertTrue(acceptedFd >= 0, "host must still accept pending connection; worker must not have consumed it (acceptedFd=$acceptedFd errno=see-rc)")
+                closeFn.invokeWithArguments(acceptedFd)
+            } finally {
+                if (clientFd >= 0) runCatching { closeFn.invokeWithArguments(clientFd) }
+                runCatching { closeFn.invokeWithArguments(listenFd) }
+                runCatching { File(sockPath).delete() }
+            }
+        }
+    }
+
+    @Test
     fun `inherited unix datagram and pathname abstract sockets are not usable inside landlocked worker`() {
         assumeLinux()
         // UNIX datagram socketpair

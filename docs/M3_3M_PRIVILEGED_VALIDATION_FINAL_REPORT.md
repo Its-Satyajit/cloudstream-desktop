@@ -125,3 +125,16 @@ Commands/results (2026-12-08, host):
 - No SIGKILL/power-loss guarantee.
 - No VM rerun for this D5a step; host evidence only.
 - Established regression suite had one transient failed run with no captured failing test XML; rerun passed. Not treated as D5a regression evidence.
+
+## M3.3m-C2 — Inherited UNIX listening socket descriptor (host)
+
+Test: raw inheritable `AF_UNIX/SOCK_STREAM` listening socket (no `FD_CLOEXEC`), unique temp pathname, bound+listening, pending client connection created before probe. Probed inside real production landlocked worker (`LINUX_BUBBLEWRAP_LANDLOCKED`, actual WorkerProcessManager path). Host then accepted pending connection after worker probe.
+
+Evidence (host CachyOS 7.3.7, Landlock ABI 11, bwrap 0.13.1):
+- host listenFd=136 path=/tmp/uds-listen.../l.sock hostDev=12 hostIno=907200 hostMode=49663
+- worker (sandbox PID namespace): `exists=FD:false:/proc/2/fd/136` `accept=FD_ACCEPT_ERR:dev=-1,ino=-1,mode=-1,fstat=-1:errno=9` (EBADF) `fstat=FD_FSTAT_ERR:r=-1`
+- host `accept4()` on original listening fd succeeded after worker probe (pending connection not consumed)
+
+Classification: **VERIFIED (this case)** — inherited UNIX listening socket descriptor was not usable inside the sandboxed worker; worker could not accept; host listener/resource remained host-side.
+
+Limitations: not an exhaustive UNIX-socket/FD audit (no datagram/listening-variant matrix beyond existing C1/C2 cases, no pathname client fd inheritance case, no SCM_RIGHTS, no full resource-identity comparison beyond host dev/ino/mode+EBADF). Does not prove Landlock alone blocked it (descriptor likely closed before Java exec in final worker config); result is for the final worker configuration. No seccomp; no hardened/untrusted-extension readiness claim.
