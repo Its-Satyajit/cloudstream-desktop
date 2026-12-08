@@ -100,21 +100,28 @@ Scope: minimal production lifecycle owner (`DesktopWorkerLifecycle`) wired into 
 ### What was added
 - `DesktopWorkerLifecycle` (`desktopApp/src/jvmMain/kotlin/com/example/cloudstream/desktop/worker/DesktopWorkerLifecycle.kt`): owns at most one `WorkerProcessManager`, idempotent/bounded close, single shutdown-hook registration, close-race guard.
 - `Main.kt`: installs hook at startup and closes lifecycle on normal Compose window close before `exitApplication()`.
-- Host-process fixture/tests: `DesktopWorkerLifecycleFixture.kt`, `DesktopWorkerLifecycleShutdownTest.kt`, `DesktopWorkerLifecycleTest.kt`.
+- Host-process fixture/tests: `DesktopWorkerLifecycleFixture.kt`, `DesktopWorkerLifecycleShutdownTest.kt`, `DesktopWorkerLifecycleTest.kt` (fixture uses production `DesktopWorkerLifecycle` + `installShutdownHook()`).
 
-### Evidence (host CachyOS 7.3.7, bwrap 0.13.1, systemd 262, cgroup2fs, Landlock ABI 11)
-- Normal lifecycle termination (fixture uses production `DesktopWorkerLifecycle`; closes lifecycle then exits JVM): PASS. Before shutdown worker+descendant alive in scope cgroup; after exit app/worker/descendant gone, cgroup empty, scope inactive/dead.
-- JVM SIGTERM shutdown-hook cleanup (fixture installs production hook; parent sends SIGTERM): PASS. Before SIGTERM worker+descendant alive; after SIGTERM app/worker/descendant gone, cgroup empty, scope inactive/dead.
-- Focused owner tests: PASS (`DesktopWorkerLifecycleTest`).
+### Evidence (host CachyOS Linux 7.3.8-1-cachyos, bwrap 0.13.1, systemd 262, cgroup2fs, Landlock ABI 11)
+- Normal lifecycle termination (`DesktopWorkerLifecycleShutdownTest.normal lifecycle termination cleans worker scope and descendants`): PASS. Identity before exit: appPid=104329 workerPid=104357 hostSleepChildPid=104547 startTicks=2801145 unit=cs-d5a-normal-22555145305110.scope cg=/user.slice/user-1000.slice/user@1000.service/app.slice/cs-d5a-normal-22555145305110.scope cgProcs=[104357,104359,104360,104547]. After fixture requested normal EXIT (lifecycle.close() then exitProcess(0)): appAlive=false workerAlive=false childAlive=false procsAfter=[] scope={ActiveState=inactive, SubState=dead, ControlGroup=} appExit=0.
+- JVM SIGTERM shutdown-hook cleanup (`DesktopWorkerLifecycleShutdownTest.jvm sigterm shutdown hook cleans worker scope and descendants`): PASS. Identity before SIGTERM: appPid=104576 workerPid=104626 hostSleepChildPid=104829 startTicks=2801450 unit=cs-d5a-sigterm-22558468321919.scope cgProcs=[104626,104630,104631,104829]. After parent sent SIGTERM (`proc.destroy()`): appAlive=false workerAlive=false childAlive=false procsAfter=[] scope={ActiveState=inactive, SubState=dead, ControlGroup=} appExit=143.
+- Focused owner tests: PASS (`DesktopWorkerLifecycleTest`, 6 tests).
+
+Commands/results (2026-12-08, host):
+- `./gradlew :desktopApp:test --tests 'DesktopWorkerLifecycleTest' --console=plain --no-configuration-cache --no-build-cache` -> BUILD SUCCESSFUL.
+- `./gradlew :desktopApp:test --tests 'DesktopWorkerLifecycleShutdownTest' --console=plain --no-configuration-cache --no-build-cache` -> BUILD SUCCESSFUL (16s).
+- `./gradlew :plugin-worker:test :desktopApp:test --tests WorkerProcessManagerTest --tests WorkerPluginExecutionTest --tests WorkerSandboxLinuxTest --tests WorkerSecurityValidationTest --tests WorkerLandlockEnforcementTest --tests WorkerCgroupResourceTest --tests WorkerNetworkIsolationTest --tests WorkerFdAuditTest --tests WorkerScopeLifecycleTest --tests DexCompatibilityAdapterTest --console=plain --no-configuration-cache --no-build-cache` -> first run: BUILD FAILED in 1m 48s (1 executed, 17 up-to-date; no failing test XML found in desktopApp/plugin-worker test-results scan); rerun same command: BUILD SUCCESSFUL in 2m (1 executed, 17 up-to-date). Treated as transient/inconclusive infra flake, not a D5a code assertion failure.
+- `./gradlew build --console=plain --no-configuration-cache --no-build-cache` -> BUILD SUCCESSFUL in 2m 1s.
 
 ### Classification
-- Manager-close cleanup: **VERIFIED** (existing).
-- Normal Compose application shutdown wiring: **WIRED/INTEGRATION-TESTED via fixture** (real lifecycle code path; not a real Compose UI click test).
-- JVM SIGTERM shutdown-hook cleanup: **VERIFIED** for disposable fixture JVM.
-- Forced host process termination (SIGKILL/power loss): **NOT VERIFIED / NOT GUARANTEED** (shutdown hooks cannot guarantee).
-- Worker SIGKILL cleanup: **VERIFIED** in prior scope tests.
+- Manager-close cleanup: **VERIFIED** (existing D3a scope-lifecycle tests).
+- Normal Compose application shutdown: **PARTIAL / WIRED+FIXTURE-VERIFIED**. Real `Main.kt` onCloseRequest closes lifecycle before exit; host-process fixture proves the same production lifecycle close path cleans worker+descendants+cgroup. Not a real Compose UI click/end-to-end desktop GUI test.
+- JVM SIGTERM shutdown-hook cleanup: **VERIFIED** for disposable fixture JVM using production `DesktopWorkerLifecycle.installShutdownHook()`.
+- Forced host process termination (SIGKILL / power loss): **NOT VERIFIED / NOT GUARANTEED**. No shutdown-hook/SIGKILL claim.
+- Worker SIGKILL cleanup: **VERIFIED** in prior D3a scope tests (systemd scope kill path); not re-claimed from D5a shutdown-hook tests.
 
 ### Limitations
 - No production worker manager is actually constructed by UI yet (lifecycle exists; lazy creation only). No claim that arbitrary in-flight plugin work is safely persisted.
 - No SIGKILL/power-loss guarantee.
 - No VM rerun for this D5a step; host evidence only.
+- Established regression suite had one transient failed run with no captured failing test XML; rerun passed. Not treated as D5a regression evidence.
