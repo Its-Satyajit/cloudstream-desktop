@@ -266,7 +266,8 @@ class WorkerApp(
                 val reason = preflight.reasons.joinToString("; ") { "${it.code}: ${it.message}" }
                 return errorFrame(frame.requestId, "DEX_PREFLIGHT_REJECTED", reason, false)
             }
-            val workBase = (dexConfig.workDir ?: File(root, ".dex2jvm-work")).canonicalFile
+            // Default to writable temp area (sandbox mounts /sandbox-tmp as TMPDIR). Never default to staging root (may be ro).
+            val workBase = (dexConfig.workDir ?: File(System.getProperty("java.io.tmpdir"), "cs-dex2jvm")).canonicalFile
             workBase.mkdirs()
             val convDir = File(workBase, (preflight.sourceSha256 ?: sha256Hex(artifact)).take(12)).apply { mkdirs() }
             val outJar = File(convDir, artifact.nameWithoutExtension + ".jar")

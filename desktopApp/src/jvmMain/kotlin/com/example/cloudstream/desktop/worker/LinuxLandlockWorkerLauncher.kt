@@ -54,11 +54,21 @@ class LinuxLandlockWorkerLauncher(
             }.getOrNull()
             if (javaHome != null) ll += listOf("--ro", javaHome)
             if (stagingRoot != null) ll += listOf("--ro", stagingRoot.canonicalFile.absolutePath)
+            // Narrow opt-in converter runtime binds.
+            argValue(programArgs, "--dex-converter-cmd")?.let { cmdStr ->
+                val jar = cmdStr.trim().split(Regex("\\s+")).firstOrNull { it.endsWith(".jar") }
+                if (jar != null) {
+                    val p = runCatching { File(jar).canonicalFile.absolutePath }.getOrNull()
+                    if (p != null && !p.startsWith("/usr/")) ll += listOf("--ro", p)
+                }
+            }
+            val dexWork = argValue(programArgs, "--dex-work-dir")?.let { runCatching { File(it).canonicalFile.absolutePath }.getOrNull() }
             // Writable rules
             ll += listOf("--rw", "/sandbox-home")
             ll += listOf("--rw", "/sandbox-tmp")
             ll += listOf("--rw", "/sandbox-work")
             ll += listOf("--rw", "/tmp")
+            if (dexWork != null) ll += listOf("--rw", dexWork)
             ll += "--"
             // Original java command tail is at end of base.command after bwrap args; easier rebuild.
             ll += javaCommand
@@ -108,6 +118,15 @@ class LinuxLandlockWorkerLauncher(
         }
         out.setExecutable(true)
         return out
+    }
+
+    private fun argValue(args: List<String>, name: String): String? {
+        val idx = args.indexOf(name)
+        if (idx >= 0 && idx + 1 < args.size) {
+            val v = args[idx + 1]
+            if (!v.startsWith("--")) return v
+        }
+        return args.firstOrNull { it.startsWith("$name=") }?.substringAfter("=")
     }
 
     companion object {

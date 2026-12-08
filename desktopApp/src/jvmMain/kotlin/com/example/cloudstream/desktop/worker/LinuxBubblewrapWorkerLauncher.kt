@@ -89,6 +89,16 @@ class LinuxBubblewrapWorkerLauncher(
             val root = stagingRoot.canonicalFile.toPath().toAbsolutePath().normalize()
             cmd += listOf("--ro-bind", root.toString(), root.toString())
         }
+        // Narrow opt-in converter runtime binds (host-controlled). Only explicit jar path from --dex-converter-cmd.
+        converterJarPath(programArgs)?.let { jar ->
+            if (Files.exists(jar) && !jar.startsWith(Path.of("/usr"))) {
+                cmd += listOf("--ro-bind", jar.toString(), jar.toString())
+            }
+        }
+        // Writable dex work dir if explicitly configured outside already-writable sandbox dirs.
+        dexWorkDirPath(programArgs)?.let { p ->
+            if (Files.exists(p)) cmd += listOf("--bind", p.toString(), p.toString())
+        }
         // Extra test binds (used by security validation to distinguish bwrap vs landlock).
         for ((host, writable) in extraBinds) {
             val p = host.canonicalFile.toPath().toAbsolutePath().normalize()
@@ -242,6 +252,27 @@ class LinuxBubblewrapWorkerLauncher(
         val parent = javaPath.parent ?: return null
         if (parent.fileName?.toString() == "bin") return parent.parent?.toString()
         return null
+    }
+
+    private fun converterJarPath(programArgs: List<String>): Path? {
+        val cmd = argValue(programArgs, "--dex-converter-cmd") ?: return null
+        val parts = cmd.trim().split(Regex("\\s+"))
+        val jar = parts.firstOrNull { it.endsWith(".jar") } ?: return null
+        return runCatching { File(jar).canonicalFile.toPath().toAbsolutePath().normalize() }.getOrNull()
+    }
+
+    private fun dexWorkDirPath(programArgs: List<String>): Path? {
+        val raw = argValue(programArgs, "--dex-work-dir") ?: return null
+        return runCatching { File(raw).canonicalFile.toPath().toAbsolutePath().normalize() }.getOrNull()
+    }
+
+    private fun argValue(args: List<String>, name: String): String? {
+        val idx = args.indexOf(name)
+        if (idx >= 0 && idx + 1 < args.size) {
+            val v = args[idx + 1]
+            if (!v.startsWith("--")) return v
+        }
+        return args.firstOrNull { it.startsWith("$name=") }?.substringAfter("=")
     }
 
     companion object {
