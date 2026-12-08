@@ -160,3 +160,27 @@ Scope: inspected actual production worker comms; no new production endpoint; no 
 - Production surfaces: worker IPC is stdin/stdout pipes only (WorkerProcessManager). Bubblewrap: `--unshare-user/pid/ipc/uts/net`, mount ns with `/proc`,`/dev`, tmpfs `/tmp`, sandbox binds, ro-bind `/usr` (+java/conf/classpath/extra binds); no `/run`/host tmp mount. Landlock applies FS rules before exec.
 - Evidence (host CachyOS 7.3.7, Landlock ABI 11, bwrap 0.13.1, `LINUX_BUBBLEWRAP_LANDLOCKED`): host abstract UNIX listener `m33m_c4_ce1ba999fa1a` in host netns + host pathname socket `/tmp/uds-c4-host.../c4.sock` (unmounted). Worker `PID:2` probes: `unix_abstract_connect` => `UNIX_ABSTRACT_CONNECT_DENIED:r=-1`; `unix_path_connect` => `UNIX_CONNECT_DENIED:SocketException:No such file or directory`.
 - Classification: **No reachable host UNIX socket endpoint observed in tested production config** (abstract isolated by netns; pathname hidden by mount/tmpfs). SCM_RIGHTS descriptor transfer via these routes **unavailable in tested config**. Not exhaustive proof against every descriptor-transfer mechanism; no test-only SCM_RIGHTS transfer performed.
+
+## M3.3m-E1 — Worker-only seccomp diagnostic observation (VM)
+
+### Environment
+- Host (CachyOS): kernel 7.3.8-1-cachyos, `/proc/sys/kernel/seccomp/actions_avail=kill_process kill_thread trap errno user_notif trace log allow`, `actions_logged=kill_process kill_thread trap errno user_notif trace log`, strace **not installed**. No global sysctl/audit changes made.
+- VM (Ubuntu 26.04.1 disposable): kernel 7.0.0-44-generic, same `actions_avail/actions_logged` (includes `log`), strace 6.19 present, `sudo dmesg` readable. No seccomp filter on pid1 (`Seccomp: 0, Seccomp_filters: 0`).
+
+### 1) Worker-only syscall trace
+- **NOT VERIFIED**. No clean standalone worker-only strace capture produced. Previous VM attempt traced gradle test (`strace -f -o ... ./gradlew ... WorkerSandboxLinuxTest`) and failed/noisy (gradle/JVM noise; no `landlock_exec` marker). No production worker wrapper/standalone harness was built for a clean trace. Host lacks strace.
+
+### 2) Controlled SECCOMP_RET_LOG diagnostic (test-only helper, VM)
+- Program: `/tmp/seccomp_log_test.c` (compiled in VM) set `PR_SET_NO_NEW_PRIVS`, installed BPF filter for x86_64 (`AUDIT_ARCH_X86_64`) returning `SECCOMP_RET_LOG` for `__NR_getpid` only, `SECCOMP_RET_ALLOW` otherwise; then called `getpid()` and printed result.
+- Commands (VM): `gcc -O2 -Wall -o /tmp/seccomp_log_test /tmp/seccomp_log_test.c`; `sudo dmesg -C; /tmp/seccomp_log_test; sudo dmesg -T | tail`.
+- Result: program output `GETPID=28555`; kernel log: `audit: type=1326 ... pid=28555 comm="seccomp_log_tes" exe="/tmp/seccomp_log_test" sig=0 arch=c000003e syscall=39 compat=0 ip=0x765814eff6cb code=0x7ffc0000`.
+- Confirms: filter installed, selected syscall invoked, SECCOMP_RET_LOG event emitted and observed, syscall completed successfully (sig=0). **Diagnostic only** (no deny action, no production filter).
+
+### Classification
+- Worker-only syscall trace: **NOT VERIFIED**.
+- Seccomp action support (`log` advertised): **VERIFIED** (host+VM procfs).
+- Actual LOG event observation: **VERIFIED (VM, controlled helper only)** / not observed for production worker.
+- Production Seccomp enforcement: **NOT IMPLEMENTED**.
+
+### Limitations
+- No production worker seccomp filter. No syscall denylist. No clean worker-only trace. Host has no strace. VM evidence only for observed log event.
