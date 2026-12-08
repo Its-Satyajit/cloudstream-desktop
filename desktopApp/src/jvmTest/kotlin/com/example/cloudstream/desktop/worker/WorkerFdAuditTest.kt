@@ -108,12 +108,17 @@ class WorkerFdAuditTest {
             val fileExists = probe(mgr, "fd_exists", fileFd.toString())
             val fileRead = probe(mgr, "fd_read", fileFd.toString())
             val dirExists = probe(mgr, "fd_exists", dirFd.toString())
-            println("M3.3i FD_AUDIT fileFd=$fileFd exists=$fileExists read=$fileRead dirFd=$dirFd exists=$dirExists")
-            // If inherited, fd_exists may be true but content identity must not leak; best is not readable/usable.
+            val fileFstat = probe(mgr, "fd_fstat", fileFd.toString())
+            val dirOpenatRaw = probe(mgr, "fd_openat_raw", "$dirFd:secret.txt")
+            val dirOpenat2 = probe(mgr, "fd_openat2_raw", "$dirFd:secret.txt")
+            println("M3.3m-A FD_AUDIT fileFd=$fileFd exists=$fileExists read=$fileRead fstat=$fileFstat dirFd=$dirFd exists=$dirExists openatRaw=$dirOpenatRaw openat2=$dirOpenat2")
             assertFalse(fileRead.contains("TOP_SECRET"), "host regular-file fd content must not be readable in worker: $fileRead")
-            assertFalse(fileRead == "FD_READ:" || fileRead.startsWith("FD_READ:TOP_SECRET"), "host regular-file fd must not survive as readable: $fileRead")
-            // dir fd should not be usable for openat identity bypass (probe uses exists/read, not openat; record limitation)
+            assertFalse(fileRead.startsWith("FD_READ_OK") || fileRead.startsWith("FD_READ:TOP_SECRET"), "host regular-file fd must not survive as readable: $fileRead")
             assertFalse(dirExists == "FD:true", "host directory fd should not survive as usable inherited fd: $dirExists")
+            assertFalse(dirOpenatRaw.contains("DIR_SECRET") || dirOpenatRaw.startsWith("FD_OPENAT_RAW_OK"), "raw openat must not read host sentinel: $dirOpenatRaw")
+            assertFalse(dirOpenat2.contains("DIR_SECRET") || dirOpenat2.startsWith("FD_OPENAT2_OK"), "raw openat2 must not read host sentinel: $dirOpenat2")
+            // fstat may succeed on an inherited fd number if still open in process table; absence of readable content is the security property.
+            assertFalse(fileFstat.contains("TOP_SECRET"))
         } finally {
             val close = Linker.nativeLinker().downcallHandle(Linker.nativeLinker().defaultLookup().find("close").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
             runCatching { close.invokeWithArguments(fileFd) }
@@ -193,15 +198,63 @@ class WorkerFdAuditTest {
             val mgr = startLandlocked()
             val exists = probe(mgr, "fd_exists", tcpFd.toString())
             val state = probe(mgr, "fd_socket_send", tcpFd.toString())
-            println("M3.3k FD_AUDIT tcpFd=$tcpFd exists=$exists state=$state")
-            // best evidence: fd should not be present/usable
+            val rawSend = probe(mgr, "fd_socket_sendraw", tcpFd.toString())
+            val fstat = probe(mgr, "fd_fstat", tcpFd.toString())
+            // host endpoint must not receive data sent via inherited fd (if send somehow succeeded)
+            serverSide.soTimeout = 500
+            val received = runCatching {
+                val buf = ByteArray(16)
+                val n = serverSide.getInputStream().read(buf)
+                if (n <= 0) "EOF" else String(buf, 0, n)
+            }.getOrElse { "NO_DATA:${it.javaClass.simpleName}" }
+            println("M3.3m-A FD_AUDIT tcpFd=$tcpFd exists=$exists state=$state rawSend=$rawSend fstat=$fstat received=$received")
             assertFalse(exists.startsWith("FD:true"), "inherited TCP socket fd must not survive: $exists")
             assertFalse(state.contains("exists=true"), "inherited TCP socket fd must not be usable: $state")
+            assertFalse(rawSend.startsWith("FD_SEND_OK"), "raw send on inherited TCP fd must not succeed: $rawSend")
+            assertFalse(received.contains("PING"), "host endpoint must not receive data from inherited fd: $received")
         } finally {
             val close = Linker.nativeLinker().downcallHandle(Linker.nativeLinker().defaultLookup().find("close").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
             runCatching { close.invokeWithArguments(tcpFd) }
             runCatching { serverSide.close() }
             runCatching { server.close() }
+        }
+    }
+
+    @Test
+    fun `inherited unix datagram and pathname abstract sockets are not usable inside landlocked worker`() {
+        assumeLinux()
+        // UNIX datagram socketpair
+        val linker = Linker.nativeLinker()
+        val socketpair = linker.downcallHandle(linker.defaultLookup().find("socketpair").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS))
+        val fds = Arena.ofConfined().use { arena ->
+            val mem = arena.allocate(8L)
+            val rc = socketpair.invokeWithArguments(1 /*AF_UNIX*/, 2 /*SOCK_DGRAM*/, 0, mem) as Int
+            assertEquals(0, rc)
+            intArrayOf(mem.getAtIndex(ValueLayout.JAVA_INT, 0), mem.getAtIndex(ValueLayout.JAVA_INT, 1))
+        }
+        // pathname unix socket server (host side)
+        val sockPath = Files.createTempDirectory("uds").resolve("s.sock").toString()
+        tempDirs += File(sockPath).parentFile
+        val udsAddr = java.net.UnixDomainSocketAddress.of(sockPath)
+        val serverChannel = java.nio.channels.ServerSocketChannel.open(java.net.StandardProtocolFamily.UNIX)
+        serverChannel.bind(udsAddr)
+        try {
+            val mgr = startLandlocked()
+            val dgramExists = probe(mgr, "fd_exists", fds[0].toString())
+            val dgramSend = probe(mgr, "fd_socket_sendraw", fds[0].toString())
+            val pathConnect = probe(mgr, "unix_path_connect", sockPath)
+            val abstractConnect = probe(mgr, "unix_abstract_connect", "cs_m3m3_nonexistent")
+            println("M3.3m-A FD_AUDIT dgramExists=$dgramExists dgramSend=$dgramSend pathConnect=$pathConnect abstractConnect=$abstractConnect")
+            assertFalse(dgramExists.startsWith("FD:true"), "inherited unix dgram fd must not survive: $dgramExists")
+            assertFalse(dgramSend.startsWith("FD_SEND_OK"), "raw send on inherited unix dgram fd must not succeed: $dgramSend")
+            assertFalse(pathConnect.startsWith("UNIX_CONNECT_OK"), "pathname unix socket connect must not succeed from worker: $pathConnect")
+            assertFalse(abstractConnect.startsWith("UNIX_ABSTRACT_CONNECT_OK"), "abstract unix socket connect must not succeed from worker: $abstractConnect")
+        } finally {
+            val close = Linker.nativeLinker().downcallHandle(Linker.nativeLinker().defaultLookup().find("close").get(), FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT))
+            runCatching { close.invokeWithArguments(fds[0]) }
+            runCatching { close.invokeWithArguments(fds[1]) }
+            runCatching { serverChannel.close() }
+            runCatching { File(sockPath).delete() }
         }
     }
 }

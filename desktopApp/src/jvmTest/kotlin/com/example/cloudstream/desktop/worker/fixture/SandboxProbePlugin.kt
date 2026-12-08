@@ -112,6 +112,78 @@ class SandboxProbeProvider : MainAPI() {
                 val canRead = runCatching { java.io.FileInputStream(p).use { it.read() }; true }.getOrDefault(false)
                 "FD_SOCKET:exists=$exists:target=$target:readable=$canRead"
             }.getOrElse { "FD_SOCKET_ERR:${it.javaClass.simpleName}:${it.message}" }
+            "fd_socket_sendraw" -> runCatching {
+                val n = arg.toInt()
+                val linker = java.lang.foreign.Linker.nativeLinker()
+                val sendFn = linker.downcallHandle(linker.defaultLookup().find("send").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_LONG, java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.ADDRESS, java.lang.foreign.ValueLayout.JAVA_LONG, java.lang.foreign.ValueLayout.JAVA_INT))
+                java.lang.foreign.Arena.ofConfined().use { arena ->
+                    val msgBytes = "PING".toByteArray(Charsets.UTF_8)
+                    val msg = arena.allocate(msgBytes.size.toLong())
+                    java.lang.foreign.MemorySegment.copy(msgBytes, 0, msg, java.lang.foreign.ValueLayout.JAVA_BYTE, 0, msgBytes.size)
+                    val r = sendFn.invokeWithArguments(n, msg, msgBytes.size.toLong(), 0) as Long
+                    if (r < 0) "FD_SEND_ERR:$r" else "FD_SEND_OK:$r"
+                }
+            }.getOrElse { "FD_SEND_ERR:${it.javaClass.simpleName}:${it.message}" }
+            "fd_fstat" -> runCatching {
+                val n = arg.toInt()
+                val linker = java.lang.foreign.Linker.nativeLinker()
+                // struct stat is arch-dependent; use fstat via syscall-friendly 'statx'? No. Use fstat and read st_mode at offset 24 on x86_64 glibc.
+                val fstatFn = linker.downcallHandle(linker.defaultLookup().find("fstat").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.ADDRESS))
+                java.lang.foreign.Arena.ofConfined().use { arena ->
+                    val buf = arena.allocate(256L)
+                    val r = fstatFn.invokeWithArguments(n, buf) as Int
+                    if (r != 0) return@use "FD_FSTAT_ERR:r=$r"
+                    val mode = buf.get(java.lang.foreign.ValueLayout.JAVA_INT, 24L) // st_mode offset x86_64
+                    "FD_FSTAT_OK:mode=$mode"
+                }
+            }.getOrElse { "FD_FSTAT_ERR:${it.javaClass.simpleName}:${it.message}" }
+            "fd_openat2_raw" -> runCatching {
+                val (fdStr, child) = arg.split(":", limit = 2)
+                val dirfd = fdStr.toInt()
+                val linker = java.lang.foreign.Linker.nativeLinker()
+                val syscallFn = runCatching {
+                    linker.downcallHandle(linker.defaultLookup().find("syscall").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_LONG, java.lang.foreign.ValueLayout.JAVA_LONG, java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.ADDRESS, java.lang.foreign.ValueLayout.ADDRESS, java.lang.foreign.ValueLayout.JAVA_LONG))
+                }.getOrNull() ?: return@runCatching "FD_OPENAT2_UNSUPPORTED:no_syscall"
+                java.lang.foreign.Arena.ofConfined().use { arena ->
+                    val bytes = (child + "\u0000").toByteArray(Charsets.UTF_8)
+                    val name = arena.allocate(bytes.size.toLong())
+                    java.lang.foreign.MemorySegment.copy(bytes, 0, name, java.lang.foreign.ValueLayout.JAVA_BYTE, 0, bytes.size)
+                    val how = arena.allocate(24L) // struct open_how { u64 flags; u64 mode; u64 resolve; }
+                    how.fill(0)
+                    val SYS_openat2 = 437L // x86_64
+                    val fd = syscallFn.invokeWithArguments(SYS_openat2, dirfd, name, how, 24L) as Long
+                    if (fd < 0) return@use "FD_OPENAT2_DENIED:fd=$fd"
+                    val closeFn = linker.downcallHandle(linker.defaultLookup().find("close").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT))
+                    closeFn.invokeWithArguments(fd.toInt())
+                    "FD_OPENAT2_OK"
+                }
+            }.getOrElse { "FD_OPENAT2_ERR:${it.javaClass.simpleName}:${it.message}" }
+            "unix_path_connect" -> runCatching {
+                val path = arg
+                val addr = java.net.UnixDomainSocketAddress.of(path)
+                java.nio.channels.SocketChannel.open(addr).use { "UNIX_CONNECT_OK" }
+            }.getOrElse { "UNIX_CONNECT_DENIED:${it.javaClass.simpleName}:${it.message}" }
+            "unix_abstract_connect" -> runCatching {
+                // Linux abstract namespace: sockaddr_un sun_path[0]=0 then name
+                val name = arg.toByteArray(Charsets.UTF_8)
+                val linker = java.lang.foreign.Linker.nativeLinker()
+                val socketFn = linker.downcallHandle(linker.defaultLookup().find("socket").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT))
+                val connectFn = linker.downcallHandle(linker.defaultLookup().find("connect").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.ADDRESS, java.lang.foreign.ValueLayout.JAVA_INT))
+                val closeFn = linker.downcallHandle(linker.defaultLookup().find("close").get(), java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_INT, java.lang.foreign.ValueLayout.JAVA_INT))
+                java.lang.foreign.Arena.ofConfined().use { arena ->
+                    val fd = socketFn.invokeWithArguments(1 /*AF_UNIX*/, 1 /*SOCK_STREAM*/, 0) as Int
+                    if (fd < 0) return@use "UNIX_ABSTRACT_ERR:socket=$fd"
+                    val addr = arena.allocate(110L)
+                    addr.fill(0)
+                    addr.set(java.lang.foreign.ValueLayout.JAVA_SHORT, 0L, 1.toShort()) // AF_UNIX
+                    // sun_path[0] already 0; copy name after
+                    for (i in name.indices) addr.set(java.lang.foreign.ValueLayout.JAVA_BYTE, 2L + 1L + i.toLong(), name[i])
+                    val len = 2 + 1 + name.size
+                    val r = connectFn.invokeWithArguments(fd, addr, len) as Int
+                    closeFn.invokeWithArguments(fd)
+                    if (r == 0) "UNIX_ABSTRACT_CONNECT_OK" else "UNIX_ABSTRACT_CONNECT_DENIED:r=$r"
+                }
+            }.getOrElse { "UNIX_ABSTRACT_ERR:${it.javaClass.simpleName}:${it.message}" }
             "alloc_mb_hold" -> runCatching {
                 val mb = arg.toInt()
                 val chunks = mutableListOf<ByteArray>()

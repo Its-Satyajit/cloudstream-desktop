@@ -22,3 +22,11 @@ No paths removed in M3.3k. Exposed RO: /usr,/lib,/lib64,/bin,/sbin (when present
 - Existing deny/read/write/thread-inheritance tests pass (M3.3g1/M3.3i).
 - No RESOLVE_UNIX-specific test executed.
 - No Landlock network-rule test executed.
+
+## M3.3m-A host-safe addendum (2026-12-08)
+
+- Re-probed: Landlock ABI 11 on Linux 7.3.7-2-cachyos.
+- No new Landlock restrictions added (no corresponding safe regression test added in this pass).
+- RESOLVE_UNIX/abstract-unix-socket scoping: **not implemented/tested** in helper; remains policy gap (needs targeted test + kernel/header review).
+- Landlock network TCP/UDP restrictions: **not implemented** (netns is the isolation layer).
+- Raw openat/openat2 probes on inherited dir fd were denied in landlocked worker test; fstat returned metadata for one inherited fd (no content leak observed) — treat as partial.
