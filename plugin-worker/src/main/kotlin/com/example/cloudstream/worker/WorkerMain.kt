@@ -261,7 +261,12 @@ class WorkerApp(
             if (dexConfig.converterCommand.isEmpty()) {
                 return errorFrame(frame.requestId, "DEX_CONVERTER_NOT_CONFIGURED", "DEX converter command is not configured", false)
             }
-            val preflight = DexCompatibilityPreflight().inspect(artifact)
+            val preflight = try {
+                DexCompatibilityPreflight().inspect(artifact)
+            } catch (t: Throwable) {
+                log("worker: dex preflight failed: ${t.message}")
+                return errorFrame(frame.requestId, "DEX_PREFLIGHT_REJECTED", "Preflight failed: ${t.message}", false)
+            }
             if (!preflight.accepted) {
                 val reason = preflight.reasons.joinToString("; ") { "${it.code}: ${it.message}" }
                 return errorFrame(frame.requestId, "DEX_PREFLIGHT_REJECTED", reason, false)
