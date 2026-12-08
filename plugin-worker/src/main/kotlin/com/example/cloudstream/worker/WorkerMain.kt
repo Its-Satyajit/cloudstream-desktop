@@ -1,5 +1,8 @@
 package com.example.cloudstream.worker
 
+import com.example.cloudstream.desktop.plugins.dex.Dex2JvmToolRunner
+import com.example.cloudstream.desktop.plugins.dex.DexCompatibilityPreflight
+import com.example.cloudstream.desktop.plugins.dex.DexConversionRequest
 import com.example.cloudstream.worker.runtime.JvmPluginLoader
 import com.example.cloudstream.worker.runtime.LoadedPlugin
 import com.example.cloudstream.worker.runtime.PluginLoadResult
@@ -49,6 +52,23 @@ private fun installProtocolStdout(): java.io.PrintStream {
         originalOut
     }
 }
+data class WorkerDexConfig(
+    val enabled: Boolean = false,
+    val converterCommand: List<String> = emptyList(),
+    val converterVersion: String = "unknown",
+    val workDir: File? = null,
+)
+
+private fun argValue(args: Array<String>, name: String): String? {
+    val list = args.toList()
+    val idx = list.indexOf(name)
+    if (idx >= 0 && idx + 1 < list.size) {
+        val v = list[idx + 1]
+        if (!v.startsWith("--")) return v
+    }
+    return list.firstOrNull { it.startsWith("$name=") }?.substringAfter("=")
+}
+
 fun main(args: Array<String>) {
     // Reserve real stdout for protocol frames only. Redirect System.out to stderr so
     // plugin/library println() calls cannot corrupt the IPC stream.
@@ -57,13 +77,11 @@ fun main(args: Array<String>) {
     val protocolOut = installProtocolStdout()
     runCatching { System.setOut(java.io.PrintStream(System.err, true, Charsets.UTF_8)) }
 
-    val fixtureRoot = args.asList().windowed(2, 2, partialWindows = false)
-        .firstOrNull { it[0] == "--fixture-root" }?.get(1)
-        ?.let { File(it) }
-    // also support --fixture-root=path
-    val fixtureRoot2 = fixtureRoot ?: args.firstOrNull { it.startsWith("--fixture-root=") }
-        ?.substringAfter("=")
-        ?.let { File(it) }
+    val fixtureRoot2 = argValue(args, "--fixture-root")?.let { File(it) }
+    val dexEnabled = args.contains("--dex-enabled") || argValue(args, "--dex-enabled") == "true"
+    val dexCmd = argValue(args, "--dex-converter-cmd")?.trim()?.takeIf { it.isNotEmpty() }?.split(Regex("\\s+")).orEmpty()
+    val dexVersion = argValue(args, "--dex-converter-version") ?: "unknown"
+    val dexWorkDir = argValue(args, "--dex-work-dir")?.let { File(it) }
 
     val app = WorkerApp(
         input = System.`in`,
@@ -71,6 +89,7 @@ fun main(args: Array<String>) {
         err = System.err,
         json = WorkerJson.instance,
         fixtureRoot = fixtureRoot2,
+        dexConfig = WorkerDexConfig(enabled = dexEnabled, converterCommand = dexCmd, converterVersion = dexVersion, workDir = dexWorkDir),
     )
     val code = app.run()
     if (code != 0) kotlin.system.exitProcess(code)
@@ -96,6 +115,7 @@ class WorkerApp(
     /** When non-null, LOAD_EXTENSION is allowed only for regular files under this canonical root. Test harness only. */
     private val fixtureRoot: File? = null,
     private val loader: JvmPluginLoader = JvmPluginLoader(json = Json { ignoreUnknownKeys = true }),
+    private val dexConfig: WorkerDexConfig = WorkerDexConfig(),
 ) {
     private val stateRef = AtomicReference(WorkerState.NOT_STARTED)
     private val loadedPlugins = mutableListOf<LoadedPlugin>()
@@ -232,8 +252,50 @@ class WorkerApp(
 
         val started = System.currentTimeMillis()
         log("worker: loading fixture artifact=${artifact.name} sha256=${sha256Hex(artifact)} pid=${ProcessHandle.current().pid()}")
+
+        val ext = artifact.extension.lowercase()
+        val toLoad: File = if (ext == "cs3" || ext == "zip") {
+            if (!dexConfig.enabled) {
+                return errorFrame(frame.requestId, "UNSUPPORTED_ARTIFACT_FORMAT", "DEX .cs3 loading is disabled (experimental opt-in required)", false)
+            }
+            if (dexConfig.converterCommand.isEmpty()) {
+                return errorFrame(frame.requestId, "DEX_CONVERTER_NOT_CONFIGURED", "DEX converter command is not configured", false)
+            }
+            val preflight = DexCompatibilityPreflight().inspect(artifact)
+            if (!preflight.accepted) {
+                val reason = preflight.reasons.joinToString("; ") { "${it.code}: ${it.message}" }
+                return errorFrame(frame.requestId, "DEX_PREFLIGHT_REJECTED", reason, false)
+            }
+            val workBase = (dexConfig.workDir ?: File(root, ".dex2jvm-work")).canonicalFile
+            workBase.mkdirs()
+            val convDir = File(workBase, (preflight.sourceSha256 ?: sha256Hex(artifact)).take(12)).apply { mkdirs() }
+            val outJar = File(convDir, artifact.nameWithoutExtension + ".jar")
+            val sidecar = File(convDir, artifact.name)
+            runCatching { if (!sidecar.exists()) artifact.copyTo(sidecar, overwrite = false) }
+            try {
+                val conv = Dex2JvmToolRunner(version = dexConfig.converterVersion).convert(
+                    DexConversionRequest(
+                        sourceCs3 = artifact,
+                        outputJar = outJar,
+                        converterCommand = dexConfig.converterCommand,
+                        converterId = "dex2jvm",
+                        converterVersion = dexConfig.converterVersion,
+                        timeoutSeconds = 120,
+                    )
+                )
+                log("worker: dex converted ${artifact.name} -> ${conv.outputJar.name} sha256=${conv.outputSha256} durationMs=${conv.durationMs}")
+                conv.outputJar
+            } catch (t: Throwable) {
+                runCatching { outJar.delete() }
+                log("worker: dex conversion failed: ${t.message}")
+                return errorFrame(frame.requestId, "DEX_CONVERSION_FAILED", "DEX conversion failed: ${t.message}", false)
+            }
+        } else {
+            artifact
+        }
+
         val result = try {
-            loader.loadJar(artifact)
+            loader.loadJar(toLoad)
         } catch (t: Throwable) {
             log("worker: load exception: ${t.message}")
             return errorFrame(frame.requestId, "CLASS_LOADING_FAILURE", "Plugin load threw: ${t.message}", false)
@@ -416,9 +478,13 @@ class WorkerApp(
         // Reject symlink escapes: canonical path already resolved; also reject if original is symlink.
         if (isSymlink(file) || isSymlink(canonical)) throw IllegalArgumentException("Symlinked artifact paths are not allowed")
         val ext = canonical.extension.lowercase()
-        if (ext != "jar") throw IllegalArgumentException("Only .jar fixture artifacts are allowed in M3.3b")
+        val allowed = ext == "jar" || ((ext == "cs3" || ext == "zip") && dexConfig.enabled)
+        if (!allowed) {
+            if (ext == "cs3" || ext == "zip") throw IllegalArgumentException("DEX .cs3 artifacts require experimental opt-in (--dex-enabled)")
+            throw IllegalArgumentException("Only .jar artifacts are allowed (or .cs3/.zip with --dex-enabled)")
+        }
         val size = canonical.length()
-        val max = 32L * 1024L * 1024L
+        val max = 64L * 1024L * 1024L
         if (size <= 0L || size > max) throw IllegalArgumentException("Artifact size out of bounds: $size")
         return canonical
     }
