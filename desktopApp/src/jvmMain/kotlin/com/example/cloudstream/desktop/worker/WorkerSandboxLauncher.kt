@@ -36,6 +36,7 @@ interface WorkerSandboxLauncher {
         programArgs: List<String>,
         stagingRoot: File?,
         extraBinds: List<Pair<File, Boolean>> = emptyList(), // (hostPath, writable) - for tests
+        restrictedProxySocket: File? = null,
     ): PreparedSandboxCommand
 
     fun cleanup(prepared: PreparedSandboxCommand)
@@ -52,6 +53,7 @@ object UnsandboxedWorkerLauncher : WorkerSandboxLauncher {
         programArgs: List<String>,
         stagingRoot: File?,
         extraBinds: List<Pair<File, Boolean>>,
+        restrictedProxySocket: File?,
     ): PreparedSandboxCommand {
         val cp = classpath.joinToString(File.pathSeparator)
         val cmd = mutableListOf<String>()

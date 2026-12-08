@@ -216,9 +216,9 @@ class WorkerLandlockEnforcementTest {
                 override fun prepare(
                     javaCommand: String, jvmArgs: List<String>, classpath: List<String>,
                     mainClass: String, programArgs: List<String>, stagingRoot: File?,
-                    extraBinds: List<Pair<File, Boolean>>,
+                    extraBinds: List<Pair<File, Boolean>>, restrictedProxySocket: File?,
                 ): PreparedSandboxCommand {
-                    val real = baseLauncher.prepare(javaCommand, jvmArgs, classpath, mainClass, programArgs, stagingRoot, extraBinds)
+                    val real = baseLauncher.prepare(javaCommand, jvmArgs, classpath, mainClass, programArgs, stagingRoot, extraBinds, restrictedProxySocket)
                     return real.copy(command = listOf(wrapper.absolutePath) + real.command)
                 }
                 override fun cleanup(prepared: PreparedSandboxCommand) = baseLauncher.cleanup(prepared)

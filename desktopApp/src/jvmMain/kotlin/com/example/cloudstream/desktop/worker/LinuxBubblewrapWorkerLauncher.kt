@@ -25,6 +25,7 @@ class LinuxBubblewrapWorkerLauncher(
         programArgs: List<String>,
         stagingRoot: File?,
         extraBinds: List<Pair<File, Boolean>>,
+        restrictedProxySocket: File?,
     ): PreparedSandboxCommand {
         val bwrap = File(bwrapPath)
         if (!bwrap.exists() || !bwrap.canExecute()) {
@@ -37,10 +38,11 @@ class LinuxBubblewrapWorkerLauncher(
         val tmp = Files.createDirectories(writable.resolve("tmp"))
         val work = Files.createDirectories(writable.resolve("work"))
 
+        val restricted = restrictedProxySocket != null
         val profile = SandboxProfile(
             id = "linux-bubblewrap",
             version = "m3.3c-v1",
-            networkEnabled = false,
+            networkEnabled = false, // netns still unshared; restricted egress only via explicit proxy socket
             namespaces = listOf("user", "mount", "pid", "ipc", "uts", "net"),
         )
 
@@ -104,6 +106,14 @@ class LinuxBubblewrapWorkerLauncher(
             val p = host.canonicalFile.toPath().toAbsolutePath().normalize()
             cmd += listOf(if (writable) "--bind" else "--ro-bind", p.toString(), p.toString())
         }
+        // Restricted proxy socket (explicit opt-in). Worker netns stays unshared.
+        val proxySocketInSandbox = if (restrictedProxySocket != null) {
+            val sock = restrictedProxySocket.canonicalFile
+            require(sock.exists()) { "restrictedProxySocket does not exist: $sock" }
+            Files.createDirectories(writable.resolve("proxy"))
+            cmd += listOf("--bind", sock.absolutePath, "/sandbox-proxy/proxy.sock")
+            "/sandbox-proxy/proxy.sock"
+        } else null
         // Also bind the worker's own working dir not needed; cwd is sandbox-work.
         // Clear env and set allowlist.
         cmd += "--clearenv"
@@ -119,6 +129,9 @@ class LinuxBubblewrapWorkerLauncher(
         cmd += jvmArgs
         cmd += listOf("-cp", classpath.joinToString(File.pathSeparator), mainClass)
         cmd += programArgs
+        if (proxySocketInSandbox != null) {
+            cmd += "--restricted-proxy-socket=$proxySocketInSandbox"
+        }
 
         // Fail closed if we cannot run a basic namespace probe.
         probeOrThrow(bwrap)

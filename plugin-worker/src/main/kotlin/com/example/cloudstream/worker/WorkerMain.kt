@@ -69,6 +69,50 @@ private fun argValue(args: Array<String>, name: String): String? {
     return list.firstOrNull { it.startsWith("$name=") }?.substringAfter("=")
 }
 
+private fun startRestrictedProxyBridge(proxySocket: File): Int {
+    require(proxySocket.exists()) { "restricted proxy socket missing: $proxySocket" }
+    val server = java.net.ServerSocket()
+    server.bind(java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0))
+    val port = server.localPort
+    val t = Thread({
+        while (!server.isClosed) {
+            val client = try { server.accept() } catch (_: Throwable) { break }
+            Thread({
+                try {
+                    client.use { c ->
+                        val addr = java.net.UnixDomainSocketAddress.of(proxySocket.toPath())
+                        java.nio.channels.SocketChannel.open(addr).use { up ->
+                            val cIn = c.getInputStream()
+                            val cOut = c.getOutputStream()
+                            val upIn = java.nio.channels.Channels.newInputStream(up)
+                            val upOut = java.nio.channels.Channels.newOutputStream(up)
+                            fun cp(inp: java.io.InputStream, out: java.io.OutputStream) {
+                                val buf = ByteArray(16 * 1024)
+                                while (true) {
+                                    val n = inp.read(buf)
+                                    if (n < 0) break
+                                    out.write(buf, 0, n)
+                                    out.flush()
+                                }
+                            }
+                            val t2 = Thread({
+                                try { cp(cIn, upOut) } catch (_: Throwable) {} finally { runCatching { up.shutdownOutput() } }
+                            }, "cs-proxy-bridge-c2u")
+                            t2.isDaemon = true
+                            t2.start()
+                            try { cp(upIn, cOut) } catch (_: Throwable) {} finally { runCatching { c.shutdownOutput() } }
+                            runCatching { t2.join(2000) }
+                        }
+                    }
+                } catch (_: Throwable) { }
+            }, "cs-proxy-bridge-client").apply { isDaemon = true }.start()
+        }
+    }, "cs-proxy-bridge")
+    t.isDaemon = true
+    t.start()
+    return port
+}
+
 fun main(args: Array<String>) {
     // Reserve real stdout for protocol frames only. Redirect System.out to stderr so
     // plugin/library println() calls cannot corrupt the IPC stream.
@@ -82,6 +126,16 @@ fun main(args: Array<String>) {
     val dexCmd = argValue(args, "--dex-converter-cmd")?.trim()?.takeIf { it.isNotEmpty() }?.split(Regex("\\s+")).orEmpty()
     val dexVersion = argValue(args, "--dex-converter-version") ?: "unknown"
     val dexWorkDir = argValue(args, "--dex-work-dir")?.let { File(it) }
+    val proxySocket = argValue(args, "--restricted-proxy-socket")?.let { File(it) }
+    if (proxySocket != null) {
+        val port = startRestrictedProxyBridge(proxySocket)
+        System.setProperty("http.proxyHost", "127.0.0.1")
+        System.setProperty("http.proxyPort", port.toString())
+        System.setProperty("https.proxyHost", "127.0.0.1")
+        System.setProperty("https.proxyPort", port.toString())
+        // Avoid localhost bypass for proxy.
+        System.setProperty("http.nonProxyHosts", "")
+    }
 
     val app = WorkerApp(
         input = System.`in`,

@@ -55,6 +55,10 @@ data class WorkerLaunchConfig(
     val sandboxStagingRoot: File? = null,
     /** Extra host binds for security validation tests (hostPath, writable). */
     val extraBinds: List<Pair<File, Boolean>> = emptyList(),
+    /** Explicit network mode. Default keeps --unshare-net with no egress. */
+    val networkMode: WorkerNetworkMode = WorkerNetworkMode.DISABLED,
+    /** Host unix-socket path for restricted proxy (used only when networkMode=RESTRICTED_PUBLIC_PROXY). */
+    val restrictedProxySocket: File? = null,
 ) {
     init {
         require(javaCommand.isNotBlank()) { "javaCommand must not be blank" }
@@ -63,6 +67,11 @@ data class WorkerLaunchConfig(
         require(handshakeTimeout.toMillis() > 0) { "handshakeTimeout must be positive" }
         require(shutdownTimeout.toMillis() > 0) { "shutdownTimeout must be positive" }
         require(maxStderrLines > 0) { "maxStderrLines must be positive" }
+        if (networkMode == WorkerNetworkMode.RESTRICTED_PUBLIC_PROXY) {
+            require(restrictedProxySocket != null) { "restrictedProxySocket required for RESTRICTED_PUBLIC_PROXY" }
+        } else {
+            require(restrictedProxySocket == null) { "restrictedProxySocket only valid for RESTRICTED_PUBLIC_PROXY" }
+        }
     }
 }
 
@@ -182,6 +191,7 @@ class WorkerProcessManager(
                 programArgs = config.programArgs,
                 stagingRoot = config.sandboxStagingRoot,
                 extraBinds = config.extraBinds,
+                restrictedProxySocket = config.restrictedProxySocket,
             )
             sandboxPrepared = prepared
             sandboxProfile = prepared.profile

@@ -23,8 +23,9 @@ class LinuxLandlockWorkerLauncher(
         programArgs: List<String>,
         stagingRoot: File?,
         extraBinds: List<Pair<File, Boolean>>,
+        restrictedProxySocket: File?,
     ): PreparedSandboxCommand {
-        val base = bwrap.prepare(javaCommand, jvmArgs, classpath, mainClass, programArgs, stagingRoot, extraBinds)
+        val base = bwrap.prepare(javaCommand, jvmArgs, classpath, mainClass, programArgs, stagingRoot, extraBinds, restrictedProxySocket)
         try {
             val helperHost = compileHelper(base.writableDir.resolve("work").resolve("landlock_exec").toFile())
             val helperInSandbox = "/sandbox-work/landlock_exec"
@@ -69,12 +70,14 @@ class LinuxLandlockWorkerLauncher(
             ll += listOf("--rw", "/sandbox-work")
             ll += listOf("--rw", "/tmp")
             if (dexWork != null) ll += listOf("--rw", dexWork)
+            if (restrictedProxySocket != null) ll += listOf("--rw", "/sandbox-proxy/proxy.sock")
             ll += "--"
             // Original java command tail is at end of base.command after bwrap args; easier rebuild.
             ll += javaCommand
             ll += jvmArgs
             ll += listOf("-cp", classpath.joinToString(File.pathSeparator), mainClass)
             ll += programArgs
+            if (restrictedProxySocket != null) ll += "--restricted-proxy-socket=/sandbox-proxy/proxy.sock"
 
             // Helper is in sandbox work dir (already bind-mounted).
             val cmd = base.command.toMutableList()
