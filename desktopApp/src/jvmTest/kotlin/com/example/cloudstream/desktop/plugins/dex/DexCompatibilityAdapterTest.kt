@@ -57,6 +57,24 @@ class DexCompatibilityAdapterTest {
     }
 
     @Test
+    fun preflight_allows_minimalContextCompat_but_rejects_otherAndroidRefs() {
+        val ok = fakeCs3(
+            manifest = """{"name":"Ok","pluginClassName":"recloudstream.Ok","version":1,"requiresResources":false}""",
+            dexBytes = minimalDex("035", strings = listOf("Landroid/content/Context;", "Lrecloudstream/Ok;"))
+        )
+        val report = DexCompatibilityPreflight().inspect(ok)
+        assertTrue(report.accepted, report.reasons.toString())
+
+        val bad = fakeCs3(
+            manifest = """{"name":"Bad","pluginClassName":"recloudstream.Bad","version":1,"requiresResources":false}""",
+            dexBytes = minimalDex("035", strings = listOf("Landroid/content/Context;", "Landroid/util/Base64;"))
+        )
+        val reportBad = DexCompatibilityPreflight().inspect(bad)
+        assertFalse(reportBad.accepted)
+        assertTrue(reportBad.reasons.any { it.code == "android_api_refs" })
+    }
+
+    @Test
     fun preflight_rejects_requiresResources() {
         val cs3 = fakeCs3(
             manifest = """{"name":"Ok","pluginClassName":"recloudstream.Ok","version":1,"requiresResources":true}""",
@@ -71,12 +89,12 @@ class DexCompatibilityAdapterTest {
     fun preflight_rejects_androidApiRefs() {
         val cs3 = fakeCs3(
             manifest = """{"name":"Ok","pluginClassName":"recloudstream.Ok","version":1,"requiresResources":false}""",
-            dexBytes = minimalDex("035", strings = listOf("Landroid/content/Context;", "Lrecloudstream/Ok;"))
+            dexBytes = minimalDex("035", strings = listOf("Landroid/webkit/WebView;", "Lrecloudstream/Ok;"))
         )
         val report = DexCompatibilityPreflight().inspect(cs3)
         assertFalse(report.accepted)
         assertTrue(report.reasons.any { it.code == "android_api_refs" })
-        assertTrue(report.androidRefs.any { it.contains("android/content/Context") })
+        assertTrue(report.androidRefs.any { it.contains("android/webkit/WebView") })
     }
 
     @Test

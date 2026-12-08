@@ -19,6 +19,11 @@ class DexCompatibilityPreflight(
         "Ldalvik/bytecode/",
         "Lcom/google/android/",
     )
+
+    /** Worker-provided Android compat types (minimal, fail-clear). Only these are allowed. */
+    private val allowedCompatTypes = setOf(
+        "Landroid/content/Context;",
+    )
     private val forbiddenExact = listOf(
         "Landroid/webkit/WebView;",
         "Landroid/content/Context;",
@@ -70,7 +75,7 @@ class DexCompatibilityPreflight(
         for (dex in dexEntries) {
             val strings = extractDexStrings(dex.bytes)
             for (s in strings) {
-                if (forbiddenExact.contains(s) || forbiddenPrefixes.any { s.startsWith(it) }) androidRefs += s
+                if ((forbiddenExact.contains(s) || forbiddenPrefixes.any { s.startsWith(it) }) && s !in allowedCompatTypes) androidRefs += s
                 if (nativeIndicators.any { s.contains(it) } || s == "Ljava/lang/System;->loadLibrary" || s == "Ljava/lang/System;->load") nativeRefs += s
                 if (dynamicLoadIndicators.any { s.contains(it) || s == it }) dynamicRefs += s
             }
