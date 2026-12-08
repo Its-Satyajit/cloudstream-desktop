@@ -1,0 +1,6 @@
+{
+  "name": "Archive.org",
+  "pluginClassName": "com.example.cloudstream.archiveorg.ArchiveOrgPlugin",
+  "version": 1,
+  "requiresResources": false
+}

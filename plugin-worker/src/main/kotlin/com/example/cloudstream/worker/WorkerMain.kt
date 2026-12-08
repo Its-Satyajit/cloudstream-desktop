@@ -195,10 +195,10 @@ class WorkerApp(
             WorkerMessageType.LOAD_EXTENSION -> handleLoadExtension(frame)
             WorkerMessageType.LIST_PROVIDERS -> handleListProviders(frame)
             WorkerMessageType.SEARCH -> handleSearch(frame)
-            WorkerMessageType.GET_MAIN_PAGE,
-            WorkerMessageType.LOAD_DETAILS,
-            WorkerMessageType.LOAD_LINKS -> {
-                errorFrame(frame.requestId, "NOT_IMPLEMENTED", "Operation ${frame.type} is not implemented in M3.3b worker", fatal = false)
+            WorkerMessageType.LOAD_DETAILS -> handleLoadDetails(frame)
+            WorkerMessageType.LOAD_LINKS -> handleLoadLinks(frame)
+            WorkerMessageType.GET_MAIN_PAGE -> {
+                errorFrame(frame.requestId, "NOT_IMPLEMENTED", "GET_MAIN_PAGE is not implemented in M4 worker", fatal = false)
             }
             WorkerMessageType.CANCEL -> {
                 // Synchronous one-in-flight model: cannot cancel an operation mid-execution.
@@ -311,6 +311,89 @@ class WorkerApp(
         } catch (t: Throwable) {
             log("worker: search failed provider=${provider.name}: ${t.message}")
             errorFrame(frame.requestId, "PROVIDER_OPERATION_FAILURE", "Search failed: ${t.message}", false)
+        }
+    }
+
+    private fun handleLoadDetails(frame: WorkerFrame): WorkerFrame {
+        val payload = decodePayload<LoadDetailsPayload>(frame)
+            ?: return errorFrame(frame.requestId, "INVALID_REQUEST", "LOAD_DETAILS payload missing/invalid", false)
+        val provider = resolveProvider(payload.providerName)
+            ?: return errorFrame(frame.requestId, "PROVIDER_NOT_FOUND", "Provider not found: ${payload.providerName}", false)
+        return try {
+            val detail = runBlocking { provider.load(payload.url) }
+                ?: return errorFrame(frame.requestId, "NOT_FOUND", "No details for url=${payload.url}", false)
+            val episodes: List<EpisodeResultItem> = when (detail) {
+                is com.lagradost.cloudstream3.TvSeriesLoadResponse -> detail.episodes.map { ep: com.lagradost.cloudstream3.Episode ->
+                    EpisodeResultItem(name = ep.name, season = ep.season, episode = ep.episode, data = ep.data)
+                }
+                is com.lagradost.cloudstream3.AnimeLoadResponse -> detail.episodes.values.flatten().map { ep: com.lagradost.cloudstream3.Episode ->
+                    EpisodeResultItem(name = ep.name, season = ep.season, episode = ep.episode, data = ep.data)
+                }
+                else -> emptyList()
+            }
+            val dataUrl = when (detail) {
+                is com.lagradost.cloudstream3.MovieLoadResponse -> detail.dataUrl
+                is com.lagradost.cloudstream3.LiveStreamLoadResponse -> detail.dataUrl
+                is com.lagradost.cloudstream3.TvSeriesLoadResponse -> null
+                is com.lagradost.cloudstream3.AnimeLoadResponse -> null
+                else -> null
+            }
+            log("worker: loadDetails provider=${provider.name} urlLen=${payload.url.length} episodes=${episodes.size} pid=${ProcessHandle.current().pid()}")
+            WorkerFrame(
+                requestId = frame.requestId,
+                type = WorkerMessageType.DETAILS_RESULT,
+                payload = json.encodeToJsonElement(
+                    DetailsResultPayload(
+                        name = detail.name,
+                        url = detail.url,
+                        plot = detail.plot,
+                        year = detail.year,
+                        type = detail.type.name,
+                        dataUrl = dataUrl,
+                        episodes = episodes
+                    )
+                )
+            )
+        } catch (t: Throwable) {
+            log("worker: loadDetails failed provider=${provider.name}: ${t.message}")
+            errorFrame(frame.requestId, "PROVIDER_OPERATION_FAILURE", "Load details failed: ${t.message}", false)
+        }
+    }
+
+    private fun handleLoadLinks(frame: WorkerFrame): WorkerFrame {
+        val payload = decodePayload<LoadLinksPayload>(frame)
+            ?: return errorFrame(frame.requestId, "INVALID_REQUEST", "LOAD_LINKS payload missing/invalid", false)
+        val provider = resolveProvider(payload.providerName)
+            ?: return errorFrame(frame.requestId, "PROVIDER_NOT_FOUND", "Provider not found: ${payload.providerName}", false)
+        return try {
+            val links = mutableListOf<LinkItem>()
+            val executed = runBlocking {
+                provider.loadLinks(
+                    data = payload.data,
+                    isCasting = false,
+                    subtitleCallback = { _ -> },
+                    callback = { link ->
+                        links += LinkItem(
+                            name = link.name,
+                            url = link.url,
+                            quality = link.quality,
+                            referer = link.referer,
+                            isM3u8 = link.isM3u8,
+                            isDash = link.isDash,
+                            headers = link.headers
+                        )
+                    }
+                )
+            }
+            log("worker: loadLinks provider=${provider.name} links=${links.size} executed=$executed pid=${ProcessHandle.current().pid()}")
+            WorkerFrame(
+                requestId = frame.requestId,
+                type = WorkerMessageType.LINKS_RESULT,
+                payload = json.encodeToJsonElement(LinksResultPayload(links = links, executed = executed))
+            )
+        } catch (t: Throwable) {
+            log("worker: loadLinks failed provider=${provider.name}: ${t.message}")
+            errorFrame(frame.requestId, "PROVIDER_OPERATION_FAILURE", "Load links failed: ${t.message}", false)
         }
     }
 

@@ -22,6 +22,7 @@ include(":shared")       // Cross-platform shared code
 include(":desktopApp")   // Desktop entry point
 include(":platform")     // Platform adapters layer
 include(":plugin-worker") // Experimental isolated worker (M3.3)
+include(":plugins:archiveorg-provider") // M4 real provider plugin (JVM-compatible)
 
 // Future modules (to be added in Phase 2+)
 // include(":runtime")    // Plugin runtime

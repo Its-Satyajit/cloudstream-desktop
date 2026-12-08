@@ -97,6 +97,33 @@ data class SearchResult(
     val type: String?,
 )
 
+data class EpisodeResult(
+    val name: String?,
+    val season: Int?,
+    val episode: Int?,
+    val data: String?,
+)
+
+data class DetailsResult(
+    val name: String?,
+    val url: String?,
+    val plot: String?,
+    val year: Int?,
+    val type: String?,
+    val dataUrl: String?,
+    val episodes: List<EpisodeResult>,
+)
+
+data class LinkResult(
+    val name: String?,
+    val url: String,
+    val quality: Int?,
+    val referer: String?,
+    val isM3u8: Boolean,
+    val isDash: Boolean,
+    val headers: Map<String, String>,
+)
+
 /**
  * Host-side process manager for the M3.3 plugin worker.
  *
@@ -333,6 +360,53 @@ class WorkerProcessManager(
             }
             WorkerMessageType.ERROR -> throw workerError("search", response)
             else -> throw WorkerProtocolException("Unexpected response to SEARCH: ${response.type}")
+        }
+    }
+
+    @Synchronized
+    fun loadDetails(url: String, providerName: String? = null, requestTimeout: Duration = Duration.ofSeconds(30)): DetailsResult {
+        ensureRunning()
+        val response = sendRequest(
+            WorkerFrame(
+                requestId = newRequestId("details"),
+                type = WorkerMessageType.LOAD_DETAILS,
+                payload = json.encodeToJsonElement(com.example.cloudstream.worker.LoadDetailsPayload(providerName = providerName ?: "", url = url))
+            ),
+            timeout = requestTimeout
+        )
+        return when (response.type) {
+            WorkerMessageType.DETAILS_RESULT -> {
+                val p = response.payload?.let { json.decodeFromJsonElement<com.example.cloudstream.worker.DetailsResultPayload>(it) }
+                    ?: throw WorkerProtocolException("DETAILS_RESULT missing payload")
+                DetailsResult(
+                    name = p.name, url = p.url, plot = p.plot, year = p.year, type = p.type, dataUrl = p.dataUrl,
+                    episodes = p.episodes.map { EpisodeResult(it.name, it.season, it.episode, it.data) }
+                )
+            }
+            WorkerMessageType.ERROR -> throw workerError("loadDetails", response)
+            else -> throw WorkerProtocolException("Unexpected response to LOAD_DETAILS: ${response.type}")
+        }
+    }
+
+    @Synchronized
+    fun loadLinks(data: String, providerName: String? = null, requestTimeout: Duration = Duration.ofSeconds(45)): List<LinkResult> {
+        ensureRunning()
+        val response = sendRequest(
+            WorkerFrame(
+                requestId = newRequestId("links"),
+                type = WorkerMessageType.LOAD_LINKS,
+                payload = json.encodeToJsonElement(com.example.cloudstream.worker.LoadLinksPayload(providerName = providerName ?: "", data = data))
+            ),
+            timeout = requestTimeout
+        )
+        return when (response.type) {
+            WorkerMessageType.LINKS_RESULT -> {
+                val p = response.payload?.let { json.decodeFromJsonElement<com.example.cloudstream.worker.LinksResultPayload>(it) }
+                    ?: throw WorkerProtocolException("LINKS_RESULT missing payload")
+                p.links.map { LinkResult(it.name, it.url, it.quality, it.referer, it.isM3u8, it.isDash, it.headers) }
+            }
+            WorkerMessageType.ERROR -> throw workerError("loadLinks", response)
+            else -> throw WorkerProtocolException("Unexpected response to LOAD_LINKS: ${response.type}")
         }
     }
 

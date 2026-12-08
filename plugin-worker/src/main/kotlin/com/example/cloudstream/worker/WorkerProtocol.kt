@@ -93,19 +93,37 @@ data class MainPageResultPayload(val items: List<SearchResultItem> = emptyList()
 data class LoadDetailsPayload(val providerName: String, val url: String)
 
 @Serializable
+data class EpisodeResultItem(
+    val name: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val data: String? = null,
+)
+
+@Serializable
 data class DetailsResultPayload(
     val name: String? = null,
     val url: String? = null,
     val plot: String? = null,
     val year: Int? = null,
-    val episodeCount: Int? = null
+    val type: String? = null,
+    val dataUrl: String? = null,
+    val episodes: List<EpisodeResultItem> = emptyList(),
 )
 
 @Serializable
-data class LoadLinksPayload(val providerName: String, val url: String)
+data class LoadLinksPayload(val providerName: String, val data: String)
 
 @Serializable
-data class LinkItem(val name: String? = null, val url: String, val quality: Int? = null)
+data class LinkItem(
+    val name: String? = null,
+    val url: String,
+    val quality: Int? = null,
+    val referer: String? = null,
+    val isM3u8: Boolean = false,
+    val isDash: Boolean = false,
+    val headers: Map<String, String> = emptyMap(),
+)
 
 @Serializable
 data class LinksResultPayload(val links: List<LinkItem> = emptyList(), val executed: Boolean = false)
