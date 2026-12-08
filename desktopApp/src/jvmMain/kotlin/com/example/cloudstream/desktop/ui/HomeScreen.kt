@@ -73,8 +73,23 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image as SkiaImage
 import java.net.HttpURLConnection
 import java.net.URI
+import java.util.LinkedHashMap
 
 private enum class SearchStatus { IDLE, SEARCHING, READY, ERROR }
+
+private object PosterCache {
+    private const val MAX = 64
+    private val map = LinkedHashMap<String, ImageBitmap>(32, 0.75f, true)
+    @Synchronized fun get(url: String): ImageBitmap? = map[url]
+    @Synchronized fun put(url: String, bmp: ImageBitmap) {
+        map[url] = bmp
+        while (map.size > MAX) {
+            val it = map.entries.iterator()
+            it.next()
+            it.remove()
+        }
+    }
+}
 
 @Composable
 fun HomeScreen(
@@ -305,7 +320,7 @@ fun HomeScreen(
                                 DetailHeader(detail)
                                 if (detailLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 
-                                val plot = htmlToPlainText(detail.plot)
+                                val plot = remember(detail.plot) { htmlToPlainText(detail.plot) }
                                 if (!plot.isNullOrBlank()) {
                                     SectionTitle("Overview")
                                     Text(plot, style = MaterialTheme.typography.bodyMedium)
@@ -432,7 +447,7 @@ private fun EpisodePicker(
     selectedEpisode: EpisodeInfo?,
     onSelect: (EpisodeInfo) -> Unit
 ) {
-    val groups = groupEpisodesBySeason(detail.episodes)
+    val groups = remember(detail.episodes) { groupEpisodesBySeason(detail.episodes) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         groups.forEach { (season, episodes) ->
             val seasonLabel = season?.let { "Season $it" } ?: "Episodes"
@@ -499,18 +514,21 @@ private fun PosterImage(url: String?, contentDescription: String, modifier: Modi
     }
 }
 
-private suspend fun loadImageBitmap(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
-    runCatching {
-        val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
-            connectTimeout = 5000
-            readTimeout = 10000
-            setRequestProperty("User-Agent", "CloudStream-Desktop/1.0")
-        }
-        conn.inputStream.use { input ->
-            val bytes = input.readBytes()
-            SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
-        }
-    }.getOrNull()
+private suspend fun loadImageBitmap(url: String): ImageBitmap? {
+    PosterCache.get(url)?.let { return it }
+    return withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 10000
+                setRequestProperty("User-Agent", "CloudStream-Desktop/1.0")
+            }
+            conn.inputStream.use { input ->
+                val bytes = input.readBytes()
+                SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
+            }
+        }.getOrNull()?.also { PosterCache.put(url, it) }
+    }
 }
 
 private fun sourceLabel(source: StreamSource): String {

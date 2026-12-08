@@ -6,6 +6,8 @@ import com.example.cloudstream.content.EpisodeInfo
 import com.example.cloudstream.content.MediaDetail
 import com.example.cloudstream.content.SearchResult
 import com.example.cloudstream.content.StreamSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Minimal adapter from WorkerProcessManager (plugin-worker IPC) to desktop ContentProvider.
@@ -17,8 +19,8 @@ class WorkerBackedContentProvider(
     override val name: String = providerName ?: "Worker Provider",
 ) : ContentProvider {
 
-    override suspend fun search(query: String): List<SearchResult> {
-        return worker.search(query = query, providerName = providerName).mapIndexed { idx, item ->
+    override suspend fun search(query: String): List<SearchResult> = withContext(Dispatchers.IO) {
+        worker.search(query = query, providerName = providerName).mapIndexed { idx, item ->
             SearchResult(
                 id = item.url.ifBlank { "r-$idx" },
                 name = item.name,
@@ -29,7 +31,7 @@ class WorkerBackedContentProvider(
         }
     }
 
-    override suspend fun load(result: SearchResult): MediaDetail {
+    override suspend fun load(result: SearchResult): MediaDetail = withContext(Dispatchers.IO) {
         val d = worker.loadDetails(url = result.url, providerName = providerName)
         val episodes = d.episodes.mapIndexed { idx, ep ->
             EpisodeInfo(
@@ -43,7 +45,7 @@ class WorkerBackedContentProvider(
             val data = d.dataUrl ?: d.url ?: result.url
             listOf(EpisodeInfo(id = result.id, name = d.name ?: result.name, data = data))
         }
-        return MediaDetail(
+        MediaDetail(
             id = result.id,
             name = d.name ?: result.name,
             url = d.url ?: result.url,
@@ -55,8 +57,8 @@ class WorkerBackedContentProvider(
         )
     }
 
-    override suspend fun loadLinks(data: String): List<StreamSource> {
-        return worker.loadLinks(data = data, providerName = providerName).map { link ->
+    override suspend fun loadLinks(data: String): List<StreamSource> = withContext(Dispatchers.IO) {
+        worker.loadLinks(data = data, providerName = providerName).map { link ->
             StreamSource(
                 name = link.name ?: name,
                 url = link.url,
