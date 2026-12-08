@@ -2,6 +2,7 @@ package com.example.cloudstream.desktop.worker
 
 import com.example.cloudstream.desktop.worker.fixture.SandboxProbePlugin
 import com.example.cloudstream.desktop.worker.fixture.SandboxProbeProvider
+import com.example.cloudstream.desktop.worker.fixture.FailingInitChildProcessPlugin
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -273,6 +274,109 @@ class WorkerScopeLifecycleTest {
         runCatching { mgr2.shutdown() }
     }
 
+
+    @Test
+    fun `plugin init failure reports structured error and scope cleaned after shutdown`() {
+        assumeLinux(); assumeTrue(hasBwrap() && hasSystemdRun())
+        val unit = "cs-j1-initfail-child-${System.nanoTime()}.scope"
+        val mgr = startLimited(unit)
+        mgr.start()
+
+        val hostWorkerPid = mgr.hostProcessPid() ?: error("no host worker pid")
+        val hostWorkerStart = ProcessHandle.of(hostWorkerPid).orElseThrow().info().startInstant().orElse(null)?.toEpochMilli()
+        val stBefore = scopeState(unit)
+        val cg = stBefore["ControlGroup"] ?: error("no control group for $unit")
+        val procsBefore = cgroupProcs(cg)
+        println("M3.3m-initfail BEFORE unit=$unit cg=$cg workerHostPid=$hostWorkerPid workerStart=$hostWorkerStart procsBefore=$procsBefore")
+
+        // Build a fixture whose load() starts a harmless child process then throws.
+        val jarFile = Files.createTempFile("initfail-child", ".jar").toFile(); tempDirs += jarFile
+        java.util.jar.JarOutputStream(Files.newOutputStream(jarFile.toPath())).use { jos ->
+            val manifest = """{"name":"FailingInitChildProcessPlugin","pluginClassName":"com.example.cloudstream.desktop.worker.fixture.FailingInitChildProcessPlugin","version":1,"requiresResources":false}"""
+            jos.putNextEntry(java.util.jar.JarEntry("manifest.json")); jos.write(manifest.toByteArray()); jos.closeEntry()
+            val entry = "com/example/cloudstream/desktop/worker/fixture/FailingInitChildProcessPlugin.class"
+            jos.putNextEntry(java.util.jar.JarEntry(entry))
+            jos.write(FailingInitChildProcessPlugin::class.java.classLoader.getResourceAsStream(entry)!!.readBytes())
+            jos.closeEntry()
+        }
+        val staged = WorkerArtifactStager.stageJar(jarFile, stagingRoot)
+
+        val ex = assertThrows(Throwable::class.java) { mgr.loadExtension(staged.stagedPath.toString()) }
+        val msg = (ex.message ?: "") + " | " + (ex.cause?.message ?: "")
+        println("M3.3m-initfail errClass=${ex::class.java.name} err=$msg")
+
+        // Host receives structured failure (not a successful load).
+        val code = (ex as? WorkerCallException)?.code
+        println("M3.3m-initfail workerCode=$code")
+        assertEquals("PLUGIN_LOAD_FAILURE", code, "expected structured PLUGIN_LOAD_FAILURE, got: $msg")
+        assertTrue(msg.contains("boom:init-failure"), "error must carry init failure marker: $msg")
+
+        // Worker remains alive after individual plugin init failure (documented semantics).
+        assertTrue(mgr.isAlive(), "worker should remain alive after plugin init failure")
+        assertEquals(WorkerProcessState.RUNNING, mgr.state, "worker should remain RUNNING after plugin init failure")
+
+        // Extract sandbox-reported child identity (sandbox PID namespace) for evidence only.
+        val sandboxChildPid = Regex("childPid=(\\d+)").find(msg)?.groupValues?.get(1)?.toLongOrNull()
+        val sandboxChildStart = Regex("childStartEpochMs=(-?\\d+)").find(msg)?.groupValues?.get(1)?.toLongOrNull()
+        println("M3.3m-initfail sandboxChildPid=$sandboxChildPid sandboxChildStartEpochMs=$sandboxChildStart (sandbox PID namespace; not used for host identity)")
+
+        // Host-side identity: find non-worker processes in the same cgroup.
+        val procsAfterFailure = cgroupProcs(cg)
+        val nonWorker = procsAfterFailure.filter { it != hostWorkerPid.toString() }
+        println("M3.3m-initfail AFTER_FAILURE cg=$cg procsAfterFailure=$procsAfterFailure nonWorker=$nonWorker")
+        data class ProcInfo(val pid: Long, val cmdline: String, val startTicks: String?)
+        fun procInfo(pidStr: String): ProcInfo {
+            val pid = pidStr.toLongOrNull() ?: -1L
+            val cmd = runCatching { File("/proc/$pidStr/cmdline").readBytes().toString(Charsets.UTF_8).replace('\u0000', ' ').trim() }.getOrDefault("")
+            val stat = runCatching { File("/proc/$pidStr/stat").readText() }.getOrDefault("")
+            val startTicks = runCatching {
+                // field 22 (1-based) after comm; comm may contain spaces so split after last ')'
+                val after = stat.substringAfterLast(") ").trim().split(Regex("\\s+"))
+                after.getOrNull(19) // 22-1-2 = 19th in after-comm list
+            }.getOrNull()
+            return ProcInfo(pid, cmd, startTicks)
+        }
+        val nonWorkerInfo = nonWorker.map { procInfo(it) }
+        nonWorkerInfo.forEach { println("M3.3m-initfail nonWorkerPid hostPid=${it.pid} startTicks=${it.startTicks} cmd='${it.cmdline}'") }
+
+        // The fixture started `sleep 60` during init then threw. Identify it by cmdline.
+        val sleepChild = nonWorkerInfo.firstOrNull { it.cmdline.contains("sleep") && it.cmdline.contains("60") }
+        println("M3.3m-initfail identifiedSleepChild=$sleepChild")
+
+        // Child cleanup at init-failure time (while worker still alive): record actual state.
+        // The implementation currently does not kill plugin-started children on load() failure;
+        // this assertion captures the real behavior as evidence.
+        val childAliveBeforeShutdown = sleepChild != null && ProcessHandle.of(sleepChild.pid).map { it.isAlive }.orElse(false)
+        println("M3.3m-initfail childAliveBeforeShutdown=$childAliveBeforeShutdown")
+
+        // Recovery: worker still alive after init failure, so load a known-good fixture in the SAME worker.
+        mgr.loadExtension(stagedArtifact.stagedPath.toString())
+        val ok = mgr.search("pid|", providerName = "SandboxProbeProvider").single().name
+        println("M3.3m-initfail recoverySameWorker=$ok")
+        assertTrue(ok.startsWith("PID:"), "known-good plugin should work after init failure in same worker: $ok")
+        assertTrue(mgr.isAlive(), "worker still alive after recovery load/search")
+
+        // Normal shutdown, then verify final scope/cgroup cleanup.
+        mgr.shutdown()
+        val evidence = cleanupEvidence(unit, "initfail-child")
+        println("M3.3m-initfail evidence=$evidence")
+
+        // Safety: if the child leaked (implementation did not clean it up on init failure),
+        // ensure it is not left behind by the test itself.
+        if (sleepChild != null) {
+            ProcessHandle.of(sleepChild.pid).ifPresent { if (it.isAlive) { println("M3.3m-initfail safetyKillLeakedChild hostPid=${sleepChild.pid}"); it.destroyForcibly() } }
+        }
+
+        // Final scope cleanup is the hard cleanup guarantee (systemd scope/cgroup kill on shutdown).
+        assertTrue(evidence.contains("procs=[]"), "no orphan procs after shutdown: $evidence")
+        val stFinal = scopeState(unit)
+        val procsFinal = cgroupProcs(stFinal["ControlGroup"] ?: cg)
+        assertTrue(procsFinal.isEmpty(), "cgroup must be empty after shutdown: $procsFinal")
+
+        // Evidence for report classification: was the init-started child cleaned before worker shutdown?
+        // (worker stays alive by design; child cleanup at init-failure time is a separate property from scope cleanup at shutdown)
+        println("M3.3m-initfail CLASSIFICATION_EVIDENCE childCleanedBeforeShutdown=${!childAliveBeforeShutdown} finalScopeProcsEmpty=${procsFinal.isEmpty()} workerRecoveredInSameWorker=true")
+    }
     @Test
     fun `scope and descendant cleaned after forced worker kill`() {
         assumeLinux(); assumeTrue(hasBwrap() && hasSystemdRun())
