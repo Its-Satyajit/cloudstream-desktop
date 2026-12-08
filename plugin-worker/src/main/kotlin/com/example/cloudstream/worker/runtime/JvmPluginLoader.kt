@@ -1,6 +1,8 @@
 package com.example.cloudstream.worker.runtime
 
 import com.lagradost.cloudstream3.plugins.BasePlugin
+import com.lagradost.cloudstream3.plugins.Plugin
+import android.content.Context
 import kotlinx.serialization.json.Json
 import java.io.Closeable
 import java.io.File
@@ -79,7 +81,10 @@ class JvmPluginLoader(
             }
 
             plugin.filename = file.absolutePath
-            plugin.load()
+            when (plugin) {
+                is Plugin -> plugin.load(Context())
+                else -> plugin.load()
+            }
 
             PluginLoadResult.Success(
                 LoadedPlugin(
