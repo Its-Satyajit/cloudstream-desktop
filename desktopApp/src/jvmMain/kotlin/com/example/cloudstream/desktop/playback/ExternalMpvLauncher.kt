@@ -56,12 +56,13 @@ class ExternalMpvLauncher(
 
     override fun launch(request: PlaybackLaunchRequest): PlaybackLaunchResult {
         val exe = File(executable)
-        val looksLikePath = executable.contains(File.separatorChar) || executable.contains('/')
+        val looksLikePath = executable.contains(File.separatorChar) || executable.contains('/') || executable.startsWith(".")
+        val mpvResolved = exe.absolutePath
         if (looksLikePath && (!exe.isFile || !exe.canExecute())) {
             return PlaybackLaunchResult(
                 backend = request.backendHint(),
                 source = request.source,
-                message = "mpv not found or not executable: $executable",
+                message = "mpv not found or not executable at '$mpvResolved'. Install mpv or set CLOUDSTREAM_MPV_PATH to the mpv binary.",
                 launched = false,
             )
         }

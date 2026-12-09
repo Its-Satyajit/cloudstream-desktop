@@ -20,12 +20,15 @@ class WorkerBackedContentProvider(
 ) : ContentProvider {
 
     override suspend fun search(query: String): List<SearchResult> = withContext(Dispatchers.IO) {
-        worker.search(query = query, providerName = providerName).mapIndexed { idx, item ->
+        worker.search(query = query, providerName = providerName).mapIndexedNotNull { idx, item ->
+            val url = item.url.trim()
+            if (url.isBlank()) return@mapIndexedNotNull null
+            val nm = item.name.trim().ifBlank { url }
             SearchResult(
-                id = item.url.ifBlank { "r-$idx" },
-                name = item.name,
-                url = item.url,
-                apiName = item.apiName ?: (providerName ?: name),
+                id = url,
+                name = nm,
+                url = url,
+                apiName = item.apiName?.trim()?.takeIf { it.isNotBlank() } ?: (providerName ?: name),
                 type = item.type.toContentType(),
             )
         }

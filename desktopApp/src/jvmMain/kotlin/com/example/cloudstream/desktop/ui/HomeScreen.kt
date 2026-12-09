@@ -159,15 +159,17 @@ fun HomeScreen(
         scope.launch {
             runCatching { provider.loadLinks(data) }
                 .onSuccess { loaded ->
-                    // only apply if still on same detail/episode
                     if (selected?.id == detail.id && selectedEpisode?.id == episode?.id) {
-                        sources = loaded
+                        val usable = loaded.filter { it.url.isNotBlank() }
+                        sources = usable
                         sourcesLoading = false
                         if (loaded.isEmpty()) {
                             playbackStatus = "No playable sources found for this selection."
+                        } else if (usable.isEmpty()) {
+                            playbackStatus = "All resolved sources had invalid (empty) URLs."
                         } else if (autoplayOnLoad) {
                             val preferred = settings?.getString(SettingsKeys.PREFERRED_QUALITY)
-                            val chosen = PlaybackSourceSelector.select(loaded, preferred)
+                            val chosen = PlaybackSourceSelector.select(usable, preferred)
                             if (chosen != null) playSource(detail, chosen)
                         }
                     }
@@ -391,7 +393,11 @@ fun HomeScreen(
                                     modifier = Modifier.weight(1f)
                                 ) { Text("Bookmark") }
                                 Button(
-                                    onClick = { sources.firstOrNull()?.let { playSource(detail, it) } },
+                                    onClick = {
+                                        val preferred = settings?.getString(SettingsKeys.PREFERRED_QUALITY)
+                                        val chosen = PlaybackSourceSelector.select(sources, preferred) ?: sources.firstOrNull()
+                                        if (chosen != null) playSource(detail, chosen)
+                                    },
                                     enabled = sources.isNotEmpty() && !sourcesLoading,
                                     modifier = Modifier.weight(1f)
                                 ) { Text("Open source") }

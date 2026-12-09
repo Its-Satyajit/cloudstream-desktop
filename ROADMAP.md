@@ -84,23 +84,25 @@ Status legend: `DONE` (evidence exists), `PARTIAL`, `OPEN`, `BLOCKED`.
 - **Pipeline artifacts:** keep TODOs/ADRs updated; ticket any build/doc drift.
 
 ### Slice S1 — Real provider discovery to playable-link resolution in sandbox (YouTube-class)
-- **Status:** PARTIAL (YouTube PASS; Twitch diagnosed; others partial)
+- **Status:** PARTIAL (YouTube PASS; Twitch diagnosed; others partial; Archive worker integration test green)
 - **User value:** user can search a real provider in sandbox and get real details/links without weakening isolation.
 - **Scope:** worker NewPipe/proxy/diagnostics, DEX conversion/staging, worker-backed provider adapter, desktop search/detail/link calls, redacted logs.
 - **Acceptance:** official YouTubeProvider v1 passes install/load/search/details/loadLinks in normal sandbox path; downloader uses restricted proxy only; failures return redacted cause chains.
 - **Edge cases:** `downloader is null`, missing proxy, 429/captcha, signed URL expiry, empty results, null/blank data URL, extractor schema drift.
+- **Evidence (recent):** `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.worker.ArchiveOrgLiveProviderTest"` BUILD SUCCESSFUL (2026-12-09). `plugins/archiveorg-provider:jar` builds (`plugins/archiveorg-provider/build/libs/archiveorg-provider.jar`). Desktop S1c hardening: `WorkerBackedContentProvider.search()` drops blank/invalid URLs and normalizes fields; `HomeScreen` filters invalid resolved source URLs and uses preferred-quality selection for “Open source”.
 - **Next atomic tickets:**
   - S1a: add fixture/test asserting NewPipe unavailable when proxy missing (already present; keep).
-  - S1b: validate one more official non-Android provider end-to-end (search/details/links) with evidence.
-  - S1c: normalize empty/invalid search rows before detail fetch in desktop harness/UI.
+  - S1b: validate one more official non-Android provider end-to-end (search/details/links) with evidence (YouTube/Dailymotion provider artifacts not present in repo; Archive covered at worker-test level).
+  - S1c: normalize empty/invalid search rows before detail fetch in desktop harness/UI. (done in worker adapter + UI source filtering; still needs real UI E2E confirmation)
 
 ### Slice S2 — End-to-end playback from real resolved link
-- **Status:** OPEN
+- **Status:** PARTIAL (Archive resolved-link -> mpv smoke PASS; UI E2E still unrecorded)
 - **User value:** user selects a real search result and plays it.
 - **Scope:** UI action -> `loadLinks` -> source selection (`PlaybackSourceSelector`) -> `ExternalMpvLauncher`/playback backend -> error surface/logging.
-- **Acceptance:** for a validated provider (YouTube/Dailymotion/Archive fixture), user can trigger playback from UI and mpv receives playable URL + required headers/referer; failure is actionable.
-- **Edge cases:** no mpv installed, multiple qualities, HLS/DASH, referer/UA required, expired URL, 403/geo block, live stream, subtitle absence, process exit nonzero.
-- **Tests:** unit tests for source selection/header mapping; manual E2E checklist with redacted logs.
+- **Acceptance:** for a validated provider (YouTube/Dailymotion/Archive fixture), user can trigger playback from UI and mpv receives playable URL + required headers/referer; failure is actionable. (Not met end-to-end in live UI session; automated smoke proves resolved Archive URL playable by mpv and launcher arg/header mapping is safe.)
+- **Edge cases:** no mpv installed, multiple qualities, HLS/DASH, referer/UA required, expired URL, 403/geo block, live stream, subtitle absence, process exit nonzero. (mpv missing path reports actionable message; HLS/DASH/header-required/live/403 cases need runtime fixtures.)
+- **Tests (evidence):** `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.playback.*Test" --tests "com.example.cloudstream.desktop.ui.HomeScreenLogicTest"` BUILD SUCCESSFUL (2026-12-09). `CS_LIVE_PROVIDER_TEST=1 ./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.worker.ArchiveOrgLiveProviderTest"` BUILD SUCCESSFUL (2026-12-09). `CS_LIVE_PROVIDER_TEST=1 ./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.worker.ArchiveOrgPlaybackSmokeTest"` BUILD SUCCESSFUL (2026-12-09, sandboxed worker resolved Archive download URL; mpv `--no-video --ao=null --vo=null --frames=1` exited 0; no URLs logged). Manual GUI E2E checklist still required.
+- **Recent changes:** `ExternalMpvLauncher` clearer missing-mpv message; `HomeScreen` filters blank source URLs and uses preferred quality for both “Open source” actions; added opt-in `ArchiveOrgPlaybackSmokeTest` (live, gated).
 
 ### Slice S3 — In-app playback session & resume
 - **Status:** OPEN
@@ -159,7 +161,7 @@ Status legend: `DONE` (evidence exists), `PARTIAL`, `OPEN`, `BLOCKED`.
 - **Edge cases:** no netns equivalent, filesystem ACL gaps, subprocess escape, antivirus interference.
 
 ### Slice S11 — Exhaustive plugin-matrix validation (`test-plugins.local.md`)
-- **Status:** OPEN
+- **Status:** PARTIAL (batch 01 recorded; exhaustive run not complete)
 - **User value:** known support status for every plugin in the local reference list, with reproducible evidence and no unsafe behavior.
 - **Scope:** all repos/extensions named in `test-plugins.local.md` (local-only, gitignored; 31 repos / 760 named extensions at time of roadmap update). Process in small batches by repo/provider; record per-plugin evidence.
 - **Acceptance:** for each plugin/artifact tested, record repo/name/version/URL/SHA-256 (when downloaded), and stage outcomes: `metadata_fetch`, `download`, `manifest/preflight`, `dex_convert` (if .cs3), `load/register`, `search`, `details`, `loadLinks`, `playback` (manual where feasible). Each row gets verdict (`PASS`, `PARTIAL`, `BLOCKED_ANDROID`, `BLOCKED_ABI`, `FAIL_RUNTIME`, `INCONCLUSIVE_NETWORK`, `UNSUPPORTED`) + redacted error/cause chain.
@@ -168,6 +170,7 @@ Status legend: `DONE` (evidence exists), `PARTIAL`, `OPEN`, `BLOCKED`.
 - **Edge cases:** repo unreachable/404/rate-limited; malformed repo/plugin JSON; duplicate names across repos; missing/changed artifact URL; checksum drift; huge/corrupt zip/dex; path traversal; `requiresResources=true`; Android API refs; missing upstream ABI symbols; provider needs login/captcha/geo/DRM/WebView; empty search; invalid/blank URLs; expired links; HLS/DASH/subtitles; live-only streams; slow/timeouts; nondeterministic site behavior.
 - **Execution order:** official `recloudstream/extensions` first (baseline), then repos with desktop-safe/non-Android candidates, then Android-heavy repos (expect fail-closed). Re-test known fixtures (Dailymotion/Archive/YouTube/Twitch/MoviesDrive) when runtime changes.
 - **Artifacts:** update `.scratch/plugin-compat-test/` matrix/report per batch; summarize totals in ROADMAP status notes.
+- **Evidence (2026-12-09):** batch 01 recorded at `.scratch/plugin-compat-test/batch-01-official-recloudstream.md` (official repo, 5 named extensions). Totals: PASS(worker path)=1 (Dailymotion), PARTIAL=2 (InternetArchive 0 links; Twitch details fail), FAIL_RUNTIME=1 (YouTube `downloader is null`), INCONCLUSIVE=1 (Invidious 0 results). No new artifact downloads; reused prior sandboxed redacted evidence. Local ArchiveOrg fixture also PASS (worker+mpv smoke). Next: batch 02 desktop-safe/global candidates with live manifest fetch + sandboxed runs where safe.
 
 ## Dependency graph (high level)
 
