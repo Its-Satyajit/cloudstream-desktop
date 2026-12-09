@@ -97,4 +97,18 @@ class RepositoryManifestsTest {
         assertEquals(true, entries[0].verified)
         assertEquals("https://example.com/repo.json", entries[1].url)
     }
+
+    @Test
+    fun parsePluginList_handlesMissingOptionalMetadata() {
+        val json = """
+            [
+              {"name":"Min","internalName":"Min","url":"https://example.com/Min.cs3"}
+            ]
+        """.trimIndent()
+        val entry = RepositoryManifestParser.parsePluginList(json).single()
+        assertEquals("Min", entry.internalName)
+        assertEquals(null, entry.fileHash)
+        assertEquals(null, entry.version)
+        assertTrue(entry.authors.isEmpty())
+    }
 }

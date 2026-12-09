@@ -52,3 +52,6 @@ upstreams/
 # But keep the documentation
 !upstreams/README.md
 !upstreams/dependencies.md
+
+# Local test-only plugin references (never commit/distribute)
+test-plugins.local.md

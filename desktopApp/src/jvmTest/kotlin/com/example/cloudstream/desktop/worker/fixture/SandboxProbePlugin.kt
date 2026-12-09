@@ -300,6 +300,10 @@ class SandboxProbeProvider : MainAPI() {
                 threads.forEach { runCatching { it.join(1000) } }
                 "THREADS:$got:FAILED:${failed.get()}:TOTAL:${threads.size}:ERR:${firstError.get()}"
             }.getOrElse { "THREADS_FAIL:${it.javaClass.simpleName}:${it.message}" }
+            "unix_connect" -> runCatching {
+                val addr = java.net.UnixDomainSocketAddress.of(java.nio.file.Path.of(arg))
+                java.nio.channels.SocketChannel.open(addr).use { "UNIX_CONNECT_OK" }
+            }.getOrElse { "UNIX_CONNECT_DENIED:${it.javaClass.simpleName}:${it.message}" }
             else -> "UNKNOWN:$action"
         }
         return listOf(

@@ -25,6 +25,7 @@ class LinuxBubblewrapWorkerLauncher(
         programArgs: List<String>,
         stagingRoot: File?,
         extraBinds: List<Pair<File, Boolean>>,
+        restrictedProxySocket: File?,
     ): PreparedSandboxCommand {
         val bwrap = File(bwrapPath)
         if (!bwrap.exists() || !bwrap.canExecute()) {
@@ -37,10 +38,11 @@ class LinuxBubblewrapWorkerLauncher(
         val tmp = Files.createDirectories(writable.resolve("tmp"))
         val work = Files.createDirectories(writable.resolve("work"))
 
+        val restricted = restrictedProxySocket != null
         val profile = SandboxProfile(
             id = "linux-bubblewrap",
             version = "m3.3c-v1",
-            networkEnabled = false,
+            networkEnabled = false, // netns still unshared; restricted egress only via explicit proxy socket
             namespaces = listOf("user", "mount", "pid", "ipc", "uts", "net"),
         )
 
@@ -89,11 +91,29 @@ class LinuxBubblewrapWorkerLauncher(
             val root = stagingRoot.canonicalFile.toPath().toAbsolutePath().normalize()
             cmd += listOf("--ro-bind", root.toString(), root.toString())
         }
+        // Narrow opt-in converter runtime binds (host-controlled). Only explicit jar path from --dex-converter-cmd.
+        converterJarPath(programArgs)?.let { jar ->
+            if (Files.exists(jar) && !jar.startsWith(Path.of("/usr"))) {
+                cmd += listOf("--ro-bind", jar.toString(), jar.toString())
+            }
+        }
+        // Writable dex work dir if explicitly configured outside already-writable sandbox dirs.
+        dexWorkDirPath(programArgs)?.let { p ->
+            if (Files.exists(p)) cmd += listOf("--bind", p.toString(), p.toString())
+        }
         // Extra test binds (used by security validation to distinguish bwrap vs landlock).
         for ((host, writable) in extraBinds) {
             val p = host.canonicalFile.toPath().toAbsolutePath().normalize()
             cmd += listOf(if (writable) "--bind" else "--ro-bind", p.toString(), p.toString())
         }
+        // Restricted proxy socket (explicit opt-in). Worker netns stays unshared.
+        val proxySocketInSandbox = if (restrictedProxySocket != null) {
+            val sock = restrictedProxySocket.canonicalFile
+            require(sock.exists()) { "restrictedProxySocket does not exist: $sock" }
+            Files.createDirectories(writable.resolve("proxy"))
+            cmd += listOf("--bind", sock.absolutePath, "/sandbox-proxy/proxy.sock")
+            "/sandbox-proxy/proxy.sock"
+        } else null
         // Also bind the worker's own working dir not needed; cwd is sandbox-work.
         // Clear env and set allowlist.
         cmd += "--clearenv"
@@ -109,6 +129,9 @@ class LinuxBubblewrapWorkerLauncher(
         cmd += jvmArgs
         cmd += listOf("-cp", classpath.joinToString(File.pathSeparator), mainClass)
         cmd += programArgs
+        if (proxySocketInSandbox != null) {
+            cmd += "--restricted-proxy-socket=$proxySocketInSandbox"
+        }
 
         // Fail closed if we cannot run a basic namespace probe.
         probeOrThrow(bwrap)
@@ -242,6 +265,27 @@ class LinuxBubblewrapWorkerLauncher(
         val parent = javaPath.parent ?: return null
         if (parent.fileName?.toString() == "bin") return parent.parent?.toString()
         return null
+    }
+
+    private fun converterJarPath(programArgs: List<String>): Path? {
+        val cmd = argValue(programArgs, "--dex-converter-cmd") ?: return null
+        val parts = cmd.trim().split(Regex("\\s+"))
+        val jar = parts.firstOrNull { it.endsWith(".jar") } ?: return null
+        return runCatching { File(jar).canonicalFile.toPath().toAbsolutePath().normalize() }.getOrNull()
+    }
+
+    private fun dexWorkDirPath(programArgs: List<String>): Path? {
+        val raw = argValue(programArgs, "--dex-work-dir") ?: return null
+        return runCatching { File(raw).canonicalFile.toPath().toAbsolutePath().normalize() }.getOrNull()
+    }
+
+    private fun argValue(args: List<String>, name: String): String? {
+        val idx = args.indexOf(name)
+        if (idx >= 0 && idx + 1 < args.size) {
+            val v = args[idx + 1]
+            if (!v.startsWith("--")) return v
+        }
+        return args.firstOrNull { it.startsWith("$name=") }?.substringAfter("=")
     }
 
     companion object {

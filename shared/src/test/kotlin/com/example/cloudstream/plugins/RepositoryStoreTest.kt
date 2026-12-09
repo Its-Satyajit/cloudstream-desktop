@@ -92,4 +92,25 @@ class RepositoryStoreTest {
         val reloaded = RepositoryStore(storage).list()
         assertFalse(reloaded.single().enabled)
     }
+
+    @Test
+    fun addRejectsMalformedUrlAndNormalizesScheme() {
+        val store = RepositoryStore(MemoryStorage())
+        assertFailsWith<IllegalArgumentException> { store.add("not a url") }
+        assertFailsWith<IllegalArgumentException> { store.add("ftp://example.com/repo.json") }
+
+        val saved = store.add("raw.githubusercontent.com/recloudstream/extensions/master/repo.json")
+        assertEquals("https://raw.githubusercontent.com/recloudstream/extensions/master/repo.json", saved.single().url)
+    }
+
+    @Test
+    fun updateMetadataPersistsName() {
+        val storage = MemoryStorage()
+        val store = RepositoryStore(storage)
+        store.add("https://example.com/repo.json", "Old")
+        store.updateMetadata("https://example.com/repo.json", "New Name", null, "desc")
+        val loaded = RepositoryStore(storage).list().single()
+        assertEquals("New Name", loaded.name)
+        assertEquals("desc", loaded.description)
+    }
 }

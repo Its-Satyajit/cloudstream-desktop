@@ -31,6 +31,13 @@ import com.example.cloudstream.desktop.ui.SettingsScreen
 import com.example.cloudstream.watchhistory.PersistedWatchHistoryRepository
 import com.example.cloudstream.watchhistory.WatchHistoryRepository
 import com.example.cloudstream.desktop.worker.DesktopWorkerLifecycle
+import com.example.cloudstream.desktop.worker.WorkerBackedContentProvider
+import com.example.cloudstream.desktop.worker.WorkerLaunchConfig
+import com.example.cloudstream.desktop.playback.ExternalMpvLauncher
+import com.example.cloudstream.content.ContentProvider
+import com.example.cloudstream.content.DemoContentProvider
+import java.io.File
+import java.time.Duration
 
 private enum class DesktopSection(val label: String) {
     HOME("Home"),
@@ -46,9 +53,11 @@ fun MainScreen(
     repository: WatchHistoryRepository,
     bookmarks: BookmarkRepository,
     settings: JsonSettingsStore,
-    logStore: AppLogStore
+    logStore: AppLogStore,
+    provider: ContentProvider,
+    playbackLauncher: com.example.cloudstream.desktop.playback.PlaybackLauncher = com.example.cloudstream.desktop.playback.DefaultPlaybackLauncher(),
 ) {
-    var section by remember { mutableStateOf(DesktopSection.CONTINUE_WATCHING) }
+    var section by remember { mutableStateOf(DesktopSection.HOME) }
 
     MaterialTheme {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -64,7 +73,7 @@ fun MainScreen(
             }
             Column(modifier = Modifier.fillMaxSize()) {
                 when (section) {
-                    DesktopSection.HOME -> HomeScreen(bookmarks = bookmarks, settings = settings)
+                    DesktopSection.HOME -> HomeScreen(provider = provider, playbackLauncher = playbackLauncher, bookmarks = bookmarks, settings = settings)
                     DesktopSection.CONTINUE_WATCHING -> ContinueWatchingScreen(repository = repository)
                     DesktopSection.BOOKMARKS -> BookmarksScreen(repository = bookmarks)
                     DesktopSection.EXTENSIONS -> ExtensionsScreen()
@@ -76,17 +85,68 @@ fun MainScreen(
     }
 }
 
+private fun resolveProviderJar(): File? {
+    val prop = System.getProperty("cloudstream.provider.jar")?.takeIf { it.isNotBlank() }
+    val env = System.getenv("CLOUDSTREAM_PROVIDER_JAR")?.takeIf { it.isNotBlank() }
+    val candidates = listOfNotNull(
+        prop?.let(::File),
+        env?.let(::File),
+        File("plugins/archiveorg-provider/build/libs/archiveorg-provider.jar"),
+        File("../plugins/archiveorg-provider/build/libs/archiveorg-provider.jar"),
+    )
+    return candidates.firstOrNull { it.isFile }
+}
+
+private fun loadRealProvider(logStore: AppLogStore, lifecycle: DesktopWorkerLifecycle): ContentProvider {
+    val jar = resolveProviderJar()
+        ?: run {
+            logStore.append("No real provider jar found; falling back to DemoContentProvider")
+            return DemoContentProvider()
+        }
+    return runCatching {
+        val classpath = System.getProperty("java.class.path")
+            .split(File.pathSeparator)
+            .filter { it.isNotBlank() }
+        val stagingRoot = DesktopPaths.appDataDir().resolve("staged-plugins")
+        val staged = com.example.cloudstream.desktop.worker.WorkerArtifactStager.stageJar(jar, stagingRoot)
+        val mgr = lifecycle.getOrCreateWorker {
+            com.example.cloudstream.desktop.worker.WorkerProcessManager(
+                WorkerLaunchConfig(
+                    classpath = classpath,
+                    programArgs = listOf("--fixture-root", staged.stagingRoot.toString()),
+                    sandboxStagingRoot = staged.stagingRoot.toFile(),
+                    handshakeTimeout = Duration.ofSeconds(15),
+                )
+            )
+        }
+        mgr.start()
+        val loaded = mgr.loadExtension(staged.stagedPath.toString(), requestTimeout = Duration.ofSeconds(30))
+        val providerName = loaded.providers.firstOrNull()?.name
+        logStore.append("Loaded provider jar ${jar.name} class=${loaded.pluginClassName} provider=${providerName ?: "<none>"}")
+        WorkerBackedContentProvider(worker = mgr, providerName = providerName, name = providerName ?: loaded.manifestName ?: "Real Provider")
+    }.getOrElse { t ->
+        logStore.append("Real provider load failed: ${t.message}")
+        DemoContentProvider()
+    }
+}
+
 fun main() = application {
     val workerLifecycle = DesktopWorkerLifecycle()
     workerLifecycle.installShutdownHook()
     val logStore = AppLogStore().also { it.append("CloudStream Desktop starting") }
+    val provider = loadRealProvider(logStore, workerLifecycle)
+    logStore.append("Active content provider: ${provider.name}")
+    val playbackLauncher = ExternalMpvLauncher()
+    Runtime.getRuntime().addShutdownHook(Thread({ runCatching { playbackLauncher.close() } }, "cs-mpv-shutdown"))
+    logStore.append("Playback backend: external mpv (${ExternalMpvLauncher.resolveMpvExecutable()})")
     val repository = PersistedWatchHistoryRepository(FileWatchHistoryStorage())
     val bookmarks = PersistedBookmarkRepository(FileWatchHistoryStorage(DesktopPaths.bookmarksFile()))
     val settings = JsonSettingsStore(FileWatchHistoryStorage(DesktopPaths.settingsFile()))
     Window(onCloseRequest = {
+        playbackLauncher.close()
         workerLifecycle.close()
         exitApplication()
     }, title = "CloudStream Desktop") {
-        MainScreen(repository = repository, bookmarks = bookmarks, settings = settings, logStore = logStore)
+        MainScreen(repository = repository, bookmarks = bookmarks, settings = settings, logStore = logStore, provider = provider, playbackLauncher = playbackLauncher)
     }
 }

@@ -32,7 +32,7 @@ class DefaultPlaybackLauncher(
 ) : PlaybackLauncher {
     override fun launch(request: PlaybackLaunchRequest): PlaybackLaunchResult {
         val backend = backendSelector(request.source.url)
-        val player = playerFactory?.invoke(request.source.url)
+        val player = runCatching { playerFactory?.invoke(request.source.url) }.getOrNull()
         if (player != null) {
             val ok = runCatching {
                 player.loadMedia(request.source.url, 0L) && run { player.play(); true }

@@ -55,6 +55,10 @@ data class WorkerLaunchConfig(
     val sandboxStagingRoot: File? = null,
     /** Extra host binds for security validation tests (hostPath, writable). */
     val extraBinds: List<Pair<File, Boolean>> = emptyList(),
+    /** Explicit network mode. Default keeps --unshare-net with no egress. */
+    val networkMode: WorkerNetworkMode = WorkerNetworkMode.DISABLED,
+    /** Host unix-socket path for restricted proxy (used only when networkMode=RESTRICTED_PUBLIC_PROXY). */
+    val restrictedProxySocket: File? = null,
 ) {
     init {
         require(javaCommand.isNotBlank()) { "javaCommand must not be blank" }
@@ -63,6 +67,11 @@ data class WorkerLaunchConfig(
         require(handshakeTimeout.toMillis() > 0) { "handshakeTimeout must be positive" }
         require(shutdownTimeout.toMillis() > 0) { "shutdownTimeout must be positive" }
         require(maxStderrLines > 0) { "maxStderrLines must be positive" }
+        if (networkMode == WorkerNetworkMode.RESTRICTED_PUBLIC_PROXY) {
+            require(restrictedProxySocket != null) { "restrictedProxySocket required for RESTRICTED_PUBLIC_PROXY" }
+        } else {
+            require(restrictedProxySocket == null) { "restrictedProxySocket only valid for RESTRICTED_PUBLIC_PROXY" }
+        }
     }
 }
 
@@ -75,7 +84,13 @@ class WorkerCallException(
     val code: String,
     override val message: String,
     val fatal: Boolean = false,
-) : RuntimeException("$operation failed [$code]: $message")
+    val exceptionClass: String? = null,
+    val causes: List<com.example.cloudstream.worker.WorkerErrorCause> = emptyList(),
+) : RuntimeException(buildString {
+    append("$operation failed [$code]: $message")
+    if (exceptionClass != null) append(" (cause=$exceptionClass)")
+    if (causes.isNotEmpty()) append(" chain=" + causes.joinToString(" <- ") { it.type + ":" + it.message })
+})
 
 data class ProviderDescriptor(
     val name: String,
@@ -95,6 +110,33 @@ data class SearchResult(
     val url: String,
     val apiName: String?,
     val type: String?,
+)
+
+data class EpisodeResult(
+    val name: String?,
+    val season: Int?,
+    val episode: Int?,
+    val data: String?,
+)
+
+data class DetailsResult(
+    val name: String?,
+    val url: String?,
+    val plot: String?,
+    val year: Int?,
+    val type: String?,
+    val dataUrl: String?,
+    val episodes: List<EpisodeResult>,
+)
+
+data class LinkResult(
+    val name: String?,
+    val url: String,
+    val quality: Int?,
+    val referer: String?,
+    val isM3u8: Boolean,
+    val isDash: Boolean,
+    val headers: Map<String, String>,
 )
 
 /**
@@ -155,6 +197,7 @@ class WorkerProcessManager(
                 programArgs = config.programArgs,
                 stagingRoot = config.sandboxStagingRoot,
                 extraBinds = config.extraBinds,
+                restrictedProxySocket = config.restrictedProxySocket,
             )
             sandboxPrepared = prepared
             sandboxProfile = prepared.profile
@@ -336,13 +379,62 @@ class WorkerProcessManager(
         }
     }
 
+    @Synchronized
+    fun loadDetails(url: String, providerName: String? = null, requestTimeout: Duration = Duration.ofSeconds(30)): DetailsResult {
+        ensureRunning()
+        val response = sendRequest(
+            WorkerFrame(
+                requestId = newRequestId("details"),
+                type = WorkerMessageType.LOAD_DETAILS,
+                payload = json.encodeToJsonElement(com.example.cloudstream.worker.LoadDetailsPayload(providerName = providerName ?: "", url = url))
+            ),
+            timeout = requestTimeout
+        )
+        return when (response.type) {
+            WorkerMessageType.DETAILS_RESULT -> {
+                val p = response.payload?.let { json.decodeFromJsonElement<com.example.cloudstream.worker.DetailsResultPayload>(it) }
+                    ?: throw WorkerProtocolException("DETAILS_RESULT missing payload")
+                DetailsResult(
+                    name = p.name, url = p.url, plot = p.plot, year = p.year, type = p.type, dataUrl = p.dataUrl,
+                    episodes = p.episodes.map { EpisodeResult(it.name, it.season, it.episode, it.data) }
+                )
+            }
+            WorkerMessageType.ERROR -> throw workerError("loadDetails", response)
+            else -> throw WorkerProtocolException("Unexpected response to LOAD_DETAILS: ${response.type}")
+        }
+    }
+
+    @Synchronized
+    fun loadLinks(data: String, providerName: String? = null, requestTimeout: Duration = Duration.ofSeconds(45)): List<LinkResult> {
+        ensureRunning()
+        val response = sendRequest(
+            WorkerFrame(
+                requestId = newRequestId("links"),
+                type = WorkerMessageType.LOAD_LINKS,
+                payload = json.encodeToJsonElement(com.example.cloudstream.worker.LoadLinksPayload(providerName = providerName ?: "", data = data))
+            ),
+            timeout = requestTimeout
+        )
+        return when (response.type) {
+            WorkerMessageType.LINKS_RESULT -> {
+                val p = response.payload?.let { json.decodeFromJsonElement<com.example.cloudstream.worker.LinksResultPayload>(it) }
+                    ?: throw WorkerProtocolException("LINKS_RESULT missing payload")
+                p.links.map { LinkResult(it.name, it.url, it.quality, it.referer, it.isM3u8, it.isDash, it.headers) }
+            }
+            WorkerMessageType.ERROR -> throw workerError("loadLinks", response)
+            else -> throw WorkerProtocolException("Unexpected response to LOAD_LINKS: ${response.type}")
+        }
+    }
+
     private fun workerError(operation: String, frame: WorkerFrame): WorkerCallException {
         val err = frame.payload?.let { runCatching { json.decodeFromJsonElement<ErrorPayload>(it) }.getOrNull() }
         return WorkerCallException(
-            operation = operation,
+            operation = err?.operation ?: operation,
             code = err?.code ?: "UNKNOWN_ERROR",
             message = err?.message ?: "Worker returned ERROR without payload",
-            fatal = err?.fatal ?: false
+            fatal = err?.fatal ?: false,
+            exceptionClass = err?.exceptionClass,
+            causes = err?.causes ?: emptyList(),
         )
     }
 

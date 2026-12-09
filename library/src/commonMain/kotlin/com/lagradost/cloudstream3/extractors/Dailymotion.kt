@@ -13,6 +13,11 @@ import io.ktor.http.Url
 import io.ktor.http.decodeURLPart
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import com.lagradost.cloudstream3.utils.AppUtils
 
 class Geodailymotion : Dailymotion() {
     override val name = "GeoDailymotion"
@@ -53,14 +58,10 @@ open class Dailymotion : ExtractorApi() {
             }
         }
 
-        meta.subtitles?.data?.forEach { (_, subData) ->
-            subData.urls.forEach { subUrl ->
-                subtitleCallback(
-                    newSubtitleFile(
-                        subData.label,
-                        subUrl,
-                    )
-                )
+        runCatching { meta.subtitles?.entries().orEmpty() }.getOrDefault(emptyList()).forEach { subData ->
+            val label = subData.label ?: return@forEach
+            subData.urls.orEmpty().forEach { subUrl ->
+                if (subUrl.isNotBlank()) subtitleCallback(newSubtitleFile(label, subUrl))
             }
         }
     }
@@ -95,13 +96,25 @@ open class Dailymotion : ExtractorApi() {
 
     @Serializable
     data class SubtitlesWrapper(
-        @JsonProperty("enable") @SerialName("enable") val enable: Boolean,
-        @JsonProperty("data") @SerialName("data") val data: Map<String, SubtitleData>?,
-    )
+        @JsonProperty("enable") @SerialName("enable") val enable: Boolean = false,
+        @JsonProperty("data") @SerialName("data") val data: JsonElement? = null,
+    ) {
+        fun entries(): List<SubtitleData> {
+            val node = data ?: return emptyList()
+            val arr = when (node) {
+                is JsonArray -> node
+                is JsonObject -> JsonArray(node.values.toList())
+                else -> return emptyList()
+            }
+            return arr.mapNotNull { el ->
+                runCatching { AppUtils.parseJson(el.toString(), SubtitleData::class) }.getOrNull()
+            }
+        }
+    }
 
     @Serializable
     data class SubtitleData(
-        @JsonProperty("label") @SerialName("label") val label: String,
-        @JsonProperty("urls") @SerialName("urls") val urls: List<String>,
+        @JsonProperty("label") @SerialName("label") val label: String? = null,
+        @JsonProperty("urls") @SerialName("urls") val urls: List<String>? = null,
     )
 }

@@ -58,7 +58,8 @@ data class StreamSource(
     val quality: Int? = null,
     val referer: String? = null,
     val isM3u8: Boolean = false,
-    val isDash: Boolean = false
+    val isDash: Boolean = false,
+    val headers: Map<String, String> = emptyMap(),
 )
 
 interface ContentProvider {
