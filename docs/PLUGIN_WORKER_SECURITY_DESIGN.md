@@ -70,4 +70,85 @@ Practical first step: separate JVM process with strict timeouts, minimal env, no
 
 ## M3.2 decision
 
-No worker process implemented in M3.2. This document captures required design for any future production/community execution path.
+M3.3a implements a **process-lifecycle skeleton** (separate JVM worker launch/handshake/timeout/shutdown/crash detection) for controlled development/testing only. This is **process separation, not security isolation**. No OS sandbox, no filesystem/network restriction, and no untrusted extension execution is provided by M3.3a. See `docs/M3_3_PLUGIN_WORKER_IMPLEMENTATION.md` and `docs/PLUGIN_WORKER_IPC_PROTOCOL.md`.
+
+## M3.3a status (implemented skeleton)
+
+Implemented (process separation groundwork only):
+
+- Separate JVM worker process launched by host (`ProcessBuilder`, explicit java command, argv args).
+- Versioned length-prefixed JSON IPC over stdin/stdout; stderr reserved for diagnostics.
+- HELLO/HELLO_OK handshake and protocol version validation.
+- Structured `ERROR` responses for unsupported/malformed requests.
+- Host-side timeouts, crash/exit detection, bounded stderr capture, and bounded termination escalation.
+- Real-process integration tests.
+
+Still missing (required before any untrusted/community execution claim):
+
+- OS sandbox enforcement (Linux bubblewrap/landlock/seccomp, Windows AppContainer/Job restrictions, macOS equivalent where feasible).
+- Filesystem/network/environment isolation policy and enforcement.
+- Host-mediated capability model for network/storage.
+- Minimal worker runtime (no unnecessary secrets/env/home access).
+- Signed/verified artifact flow and policy enforcement.
+- Real extension/provider execution boundary with strict serializable DTO mapping and cancellation.
+
+Classification:
+
+- **Process separation**: implemented in M3.3a skeleton.
+- **Security isolation/sandboxing**: not implemented.
+
+## M3.3b status (controlled execution, still no sandbox)
+
+Implemented (controlled test-fixture execution only):
+
+- Real JVM plugin fixture loaded and executed inside worker process over IPC.
+- Host stages fixture to temp dir (canonical/regular/no-symlink/size/SHA-256 checks); worker validates explicit fixture root.
+- Structured failures for invalid artifact/path/symlink/init failure/provider failure.
+- Worker redirects `System.out` to stderr to keep stdout protocol-only.
+
+Still not security isolation:
+
+- Worker runs as same OS user with normal filesystem/network/environment access unless externally restricted.
+- Fixture-root/path checks are input validation, not a sandbox.
+- No OS sandbox (bubblewrap/landlock/seccomp/AppContainer/job object).
+- No untrusted/community plugin execution path.
+- No DEX-in-worker execution.
+- No genuine cancellation for in-flight operations (synchronous dispatcher).
+
+## M3.3c status (Linux bubblewrap sandbox, partial)
+
+Implemented/validated on CachyOS Linux 7.3.7 + bubblewrap 0.13.1:
+- `LinuxBubblewrapWorkerLauncher` builds bwrap argv (no shell), fail-closed probes.
+- Namespaces: user/mount/pid/ipc/uts/net; `--die-with-parent --new-session --disable-userns`.
+- Clean env allowlist; no inherited secrets.
+- Minimal mounts: /usr ro (+ usr-merge symlinks), /proc, /dev, sandbox tmpfs/home/tmp/work, read-only classpath entries, read-only staged fixture root. No host home/run/user/docker socket mount.
+- Network disabled by `--unshare-net`; loopback connect denied in test; IPC stdio still works.
+- Secure mode never silently downgrades to unsandboxed.
+
+Not enforced/available:
+- Landlock not available here (`/sys/kernel/security/landlock/abi_version` missing).
+- Seccomp filter not implemented for JVM.
+- No network mediation/proxy (no-network only).
+- No cgroup/resource limits, no signed/trusted artifact policy, no DEX conversion isolation.
+
+## M3.3d status (hardening reassessment)
+
+- Landlock: previous file-based detection was incorrect. Syscall probe (`landlock_create_ruleset(..., LANDLOCK_CREATE_RULESET_VERSION)`) reports **ABI 11 supported** on CachyOS Linux 7.3.7. Pre-exec helper prototype added (`scripts/landlock_exec.c`); **not wired/enforced in default runtime**.
+- Cgroups v2/systemd: cgroup2 present; user controllers include cpu/io/memory/pids; `systemd-run --user --scope` resource props probe OK. `SystemdResourceLimitedLauncher` added (fail-closed probe). Full exhaustion-enforcement tests still limited.
+- Network: deny-all `--unshare-net` remains; loopback isolation verified earlier; broader LAN/external/DNS/IPv6 matrix not fully automated.
+- Seccomp: deferred.
+
+## M3.3g1 (Landlock verification)
+
+- Landlock pre-exec enforcement verified by integration tests (bwrap-vs-landlock control, thread inheritance, fd closure).
+- Status: LINUX_BUBBLEWRAP_LANDLOCKED = SMOKE_TESTED/partially verified; not hardened.
+
+## M3.3g2 (Cgroup verification)
+
+- `LINUX_BUBBLEWRAP_RESOURCE_LIMITED` verified at integration-test level for configured limits, CPU throttling accounting, and memory.max event evidence.
+- Gaps: no OOM-kill event capture, no clean pids.events max capture on crash path, no scope-cleanup verification for all failure modes.
+
+## M3.3g3 (Network verification)
+
+- Netns isolation verified for loopback/LAN/external IPv4 literal, loopback/external IPv6 literal, DNS UDP/TCP literal, and interface/route isolation (lo-only).
+- UNVERIFIED: host LAN IPv6 (no host IPv6 address in test env).

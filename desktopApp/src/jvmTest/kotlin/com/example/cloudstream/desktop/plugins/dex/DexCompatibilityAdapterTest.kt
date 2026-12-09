@@ -1,7 +1,7 @@
 package com.example.cloudstream.desktop.plugins.dex
 
-import com.example.cloudstream.desktop.plugins.JvmPluginLoader
-import com.example.cloudstream.desktop.plugins.PluginLoadResult
+import com.example.cloudstream.worker.runtime.JvmPluginLoader
+import com.example.cloudstream.worker.runtime.PluginLoadResult
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -77,6 +77,40 @@ class DexCompatibilityAdapterTest {
         assertFalse(report.accepted)
         assertTrue(report.reasons.any { it.code == "android_api_refs" })
         assertTrue(report.androidRefs.any { it.contains("android/content/Context") })
+    }
+
+    @Test
+    fun preflight_allowsDalvikAnnotationMetadata() {
+        val cs3 = fakeCs3(
+            manifest = """{"name":"Ok","pluginClassName":"recloudstream.Ok","version":1,"requiresResources":false}""",
+            dexBytes = minimalDex("035", strings = listOf(
+                "Ldalvik/annotation/InnerClass;",
+                "Ldalvik/annotation/Signature;",
+                "Ldalvik/annotation/SourceDebugExtension;",
+                "Ldalvik/annotation/MemberClasses;",
+                "Lrecloudstream/Ok;"
+            ))
+        )
+        val report = DexCompatibilityPreflight().inspect(cs3)
+        assertTrue(report.accepted)
+        assertTrue(report.androidRefs.isEmpty())
+    }
+
+    @Test
+    fun preflight_rejectsDalvikSystemAndBytecode() {
+        val cs3 = fakeCs3(
+            manifest = """{"name":"Ok","pluginClassName":"recloudstream.Ok","version":1,"requiresResources":false}""",
+            dexBytes = minimalDex("035", strings = listOf(
+                "Ldalvik/system/DexClassLoader;",
+                "Ldalvik/bytecode/Annotation;",
+                "Lrecloudstream/Ok;"
+            ))
+        )
+        val report = DexCompatibilityPreflight().inspect(cs3)
+        assertFalse(report.accepted)
+        assertTrue(report.reasons.any { it.code == "android_api_refs" })
+        assertTrue(report.androidRefs.any { it.contains("dalvik/system/DexClassLoader") })
+        assertTrue(report.androidRefs.any { it.contains("dalvik/bytecode/Annotation") })
     }
 
     @Test

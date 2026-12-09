@@ -1,5 +1,10 @@
 package com.example.cloudstream.desktop.plugins
 
+import com.example.cloudstream.worker.runtime.LoadedPlugin
+import com.example.cloudstream.worker.runtime.PluginLoadResult
+import com.example.cloudstream.worker.runtime.PluginManager
+
+
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test

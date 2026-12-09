@@ -1,4 +1,4 @@
-package com.example.cloudstream.desktop.plugins
+package com.example.cloudstream.worker.runtime
 
 import com.lagradost.cloudstream3.plugins.BasePlugin
 import kotlinx.serialization.json.Json

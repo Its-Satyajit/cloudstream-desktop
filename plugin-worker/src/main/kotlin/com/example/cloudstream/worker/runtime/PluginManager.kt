@@ -1,9 +1,9 @@
-package com.example.cloudstream.desktop.plugins
+package com.example.cloudstream.worker.runtime
 
 import java.io.File
 
 /**
- * Small stateful wrapper around [JvmPluginLoader] for the desktop app.
+ * Small stateful wrapper around [JvmPluginLoader] for host-side use.
  * Keeps loaded plugin handles so they can be unloaded/closed.
  */
 class PluginManager(

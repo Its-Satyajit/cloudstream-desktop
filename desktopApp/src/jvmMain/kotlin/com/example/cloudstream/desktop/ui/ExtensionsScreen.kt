@@ -22,8 +22,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.example.cloudstream.desktop.plugins.PluginLoadResult
-import com.example.cloudstream.desktop.plugins.PluginManager
+import com.example.cloudstream.worker.runtime.PluginLoadResult
+import com.example.cloudstream.worker.runtime.PluginManager
 import com.example.cloudstream.desktop.storage.DesktopPaths
 import com.example.cloudstream.desktop.storage.FileWatchHistoryStorage
 import com.example.cloudstream.plugins.RepositoryManifestParser
