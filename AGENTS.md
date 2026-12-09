@@ -38,6 +38,12 @@ gortex track .
 
 - **Ponytail (default: full):** smallest complete change only. Before coding: does it need to exist (YAGNI)? Prefer stdlib/platform/existing code; no unrequested abstractions/deps/boilerplate. Mark deliberate simplifications with `shortcut: <ceiling>, <upgrade path>`. Switch: `/ponytail lite|full|ultra`.
 
+## Git workflow
+
+- Prefer `but` (GitButler CLI) for branch/stack/workspace operations when available.
+- Fallback: `gh` for GitHub PR/issue/repo actions, then `git` for local VCS operations.
+- Priority: `but` > `gh` > `git`.
+
 ## Tooling
 
 Use the lightest tool that fits; layer tools when it saves context or avoids loops (tested patterns below).
