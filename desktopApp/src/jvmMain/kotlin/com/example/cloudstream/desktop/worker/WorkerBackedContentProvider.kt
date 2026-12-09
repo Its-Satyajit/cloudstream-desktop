@@ -66,6 +66,7 @@ class WorkerBackedContentProvider(
                 referer = link.referer,
                 isM3u8 = link.isM3u8,
                 isDash = link.isDash,
+                headers = link.headers,
             )
         }
     }

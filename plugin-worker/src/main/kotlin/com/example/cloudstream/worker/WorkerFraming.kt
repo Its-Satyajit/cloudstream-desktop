@@ -9,7 +9,7 @@ import java.io.InputStream
 import java.io.OutputStream
 
 class WorkerFraming(
-    private val json: Json = Json { ignoreUnknownKeys = false; explicitNulls = false; encodeDefaults = true },
+    private val json: Json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true },
     private val maxFrameBytes: Int = WorkerProtocol.MAX_FRAME_BYTES,
 ) {
     fun encode(frame: WorkerFrame): ByteArray {

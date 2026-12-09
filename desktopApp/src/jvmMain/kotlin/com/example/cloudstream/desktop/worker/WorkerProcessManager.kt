@@ -84,7 +84,13 @@ class WorkerCallException(
     val code: String,
     override val message: String,
     val fatal: Boolean = false,
-) : RuntimeException("$operation failed [$code]: $message")
+    val exceptionClass: String? = null,
+    val causes: List<com.example.cloudstream.worker.WorkerErrorCause> = emptyList(),
+) : RuntimeException(buildString {
+    append("$operation failed [$code]: $message")
+    if (exceptionClass != null) append(" (cause=$exceptionClass)")
+    if (causes.isNotEmpty()) append(" chain=" + causes.joinToString(" <- ") { it.type + ":" + it.message })
+})
 
 data class ProviderDescriptor(
     val name: String,
@@ -423,10 +429,12 @@ class WorkerProcessManager(
     private fun workerError(operation: String, frame: WorkerFrame): WorkerCallException {
         val err = frame.payload?.let { runCatching { json.decodeFromJsonElement<ErrorPayload>(it) }.getOrNull() }
         return WorkerCallException(
-            operation = operation,
+            operation = err?.operation ?: operation,
             code = err?.code ?: "UNKNOWN_ERROR",
             message = err?.message ?: "Worker returned ERROR without payload",
-            fatal = err?.fatal ?: false
+            fatal = err?.fatal ?: false,
+            exceptionClass = err?.exceptionClass,
+            causes = err?.causes ?: emptyList(),
         )
     }
 

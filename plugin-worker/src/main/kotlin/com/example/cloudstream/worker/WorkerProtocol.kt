@@ -129,8 +129,17 @@ data class LinkItem(
 data class LinksResultPayload(val links: List<LinkItem> = emptyList(), val executed: Boolean = false)
 
 @Serializable
+data class WorkerErrorCause(
+    val type: String,
+    val message: String,
+)
+
+@Serializable
 data class ErrorPayload(
     val code: String,
     val message: String,
-    val fatal: Boolean = false
+    val fatal: Boolean = false,
+    val operation: String? = null,
+    val exceptionClass: String? = null,
+    val causes: List<WorkerErrorCause> = emptyList(),
 )

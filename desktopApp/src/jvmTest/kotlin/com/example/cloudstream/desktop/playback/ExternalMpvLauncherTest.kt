@@ -152,6 +152,89 @@ class ExternalMpvLauncherTest {
         assertFalse(launcher.hasRunningProcess())
     }
 
+    @Test
+    fun `buildArgs forwards generic headers and referer safely`(@TempDir tempDir: Path) {
+        val exe = fakeExecutable(tempDir, "mpv")
+        val launcher = ExternalMpvLauncher(executable = exe.absolutePath)
+        val args = launcher.buildArgs(
+            PlaybackLaunchRequest(
+                title = "T",
+                source = StreamSource(
+                    name = "src",
+                    url = "https://example.com/v.m3u8?sec=SECRET",
+                    referer = "https://example.com/ref",
+                    headers = mapOf("User-Agent" to "UA 1.0", "Origin" to "https://example.com"),
+                )
+            )
+        )
+        val headerArgs = args.filter { it.startsWith("--http-header-fields=") }
+        assertTrue(headerArgs.any { it == "--http-header-fields=Referer: https://example.com/ref" })
+        assertTrue(headerArgs.any { it == "--http-header-fields=User-Agent: UA 1.0" })
+        assertTrue(headerArgs.any { it == "--http-header-fields=Origin: https://example.com" })
+        assertTrue(args.last().contains("sec=SECRET")) // arg passed to mpv, but we must not log it elsewhere
+        assertFalse(args.any { it.contains("\n") || it.contains("\r") })
+    }
+
+    @Test
+    fun `buildArgs skips malformed header names and values`(@TempDir tempDir: Path) {
+        val exe = fakeExecutable(tempDir, "mpv")
+        val launcher = ExternalMpvLauncher(executable = exe.absolutePath)
+        val args = launcher.buildArgs(
+            PlaybackLaunchRequest(
+                title = "T",
+                source = StreamSource(
+                    name = "src",
+                    url = "https://example.com/v.m3u8",
+                    headers = mapOf("Bad:Name" to "x", "Good" to "ok", "BadVal" to "line1\nline2", "" to "x"),
+                )
+            )
+        )
+        val headerArgs = args.filter { it.startsWith("--http-header-fields=") }
+        assertTrue(headerArgs.contains("--http-header-fields=Good: ok"))
+        assertFalse(headerArgs.any { it.contains("Bad:Name") })
+        assertFalse(headerArgs.any { it.contains("line1") })
+    }
+
+    @Test
+    fun `buildArgs preserves commas spaces quotes and dedupes referer`(@TempDir tempDir: Path) {
+        val exe = fakeExecutable(tempDir, "mpv")
+        val launcher = ExternalMpvLauncher(executable = exe.absolutePath)
+        val args = launcher.buildArgs(
+            PlaybackLaunchRequest(
+                title = "T",
+                source = StreamSource(
+                    name = "src",
+                    url = "https://example.com/v.m3u8",
+                    referer = "https://example.com/ref",
+                    headers = linkedMapOf(
+                        "Referer" to "https://override.example/ref",
+                        "X-Test" to "a,b, c",
+                        "X-Quoted" to "\"v\"",
+                    ),
+                )
+            )
+        )
+        val headerArgs = args.filter { it.startsWith("--http-header-fields=") }
+        // source headers override duplicate referer key
+        assertTrue(headerArgs.contains("--http-header-fields=Referer: https://override.example/ref"))
+        assertFalse(headerArgs.contains("--http-header-fields=Referer: https://example.com/ref"))
+        assertTrue(headerArgs.contains("--http-header-fields=X-Test: a,b, c"))
+        assertTrue(headerArgs.contains("--http-header-fields=X-Quoted: \"v\""))
+    }
+
+    @Test
+    fun `buildArgs omits headers when none valid and adds ipc server arg`(@TempDir tempDir: Path) {
+        val exe = fakeExecutable(tempDir, "mpv")
+        val launcher = ExternalMpvLauncher(executable = exe.absolutePath)
+        val sock = tempDir.resolve("mpv.sock")
+        val args = launcher.buildArgs(
+            PlaybackLaunchRequest(title = "T", source = StreamSource(name = "src", url = "https://example.com/v.m3u8", headers = mapOf("" to ""))),
+            ipcSocket = sock
+        )
+        assertFalse(args.any { it.startsWith("--http-header-fields=") })
+        assertTrue(args.contains("--input-ipc-server=${sock}"))
+    }
+
     private fun req(url: String, title: String = "Test", referer: String? = null): PlaybackLaunchRequest {
         return PlaybackLaunchRequest(
             title = title,

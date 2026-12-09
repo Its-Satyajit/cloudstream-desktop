@@ -13,10 +13,26 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.downloader.Downloader
+import org.schabi.newpipe.extractor.downloader.Request
+import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.localization.ContentCountry
+import org.schabi.newpipe.extractor.localization.Localization
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.security.MessageDigest
+import java.time.Duration
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -113,6 +129,170 @@ private fun startRestrictedProxyBridge(proxySocket: File): Int {
     return port
 }
 
+internal object WorkerNewPipe {
+    private val initialized = AtomicBoolean(false)
+    @Volatile private var initError: String? = null
+
+    fun ensureInitialized(proxyPort: Int?): String? {
+        if (initialized.get()) return initError
+        synchronized(this) {
+            if (initialized.get()) return initError
+            // Never silently replace an existing downloader.
+            val existing = runCatching { NewPipe.getDownloader() }.getOrNull()
+            if (existing != null) {
+                initialized.set(true)
+                initError = null
+                return null
+            }
+            return try {
+                val downloader = RestrictedProxyNewPipeDownloader(proxyPort)
+                NewPipe.init(downloader, Localization.DEFAULT, ContentCountry.DEFAULT)
+                val installed = runCatching { NewPipe.getDownloader() }.getOrNull()
+                    ?: error("NewPipe downloader is null after init")
+                if (installed !is RestrictedProxyNewPipeDownloader) {
+                    error("Unexpected NewPipe downloader type: ${installed::class.java.name}")
+                }
+                initialized.set(true)
+                initError = null
+                null
+            } catch (t: Throwable) {
+                val msg = WorkerErrorDiagnostics.redact(t.message ?: t::class.java.simpleName)
+                initError = msg
+                initialized.set(true) // mark attempted; do not silently retry/replace
+                msg
+            }
+        }
+    }
+
+    fun isInitialized(): Boolean = initialized.get() && initError == null
+    fun initializationError(): String? = initError
+}
+
+/** Downloader that routes only via the worker's localhost restricted proxy bridge (when configured).
+ *  No direct socket/proxy bypass; proxy enforces allowlist/SSRF rules. */
+internal class RestrictedProxyNewPipeDownloader(private val proxyPort: Int?) : Downloader() {
+    private val client: HttpClient? = if (proxyPort != null) {
+        HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .connectTimeout(Duration.ofSeconds(10))
+            .proxy(ProxySelector.of(java.net.InetSocketAddress("127.0.0.1", proxyPort)))
+            .build()
+    } else null
+
+    override fun execute(request: Request): Response {
+        val method = (request.httpMethod() ?: "GET").uppercase()
+        val url = request.url() ?: throw IOException("Missing request URL")
+        val headers = request.headers() ?: emptyMap()
+        val bodyBytes = request.dataToSend()
+        // Fail closed: no unrestricted egress. Without restricted proxy, requests are denied explicitly.
+        if (proxyPort == null || client == null) {
+            throw IOException("Network disabled: restricted proxy not configured (direct egress denied)")
+        }
+        val rb = HttpRequest.newBuilder(URI(url))
+            .timeout(Duration.ofSeconds(30))
+        // Headers
+        val filtered = linkedMapOf<String, MutableList<String>>()
+        headers.forEach { (k, vs) ->
+            val name = k ?: return@forEach
+            if (name.equals("User-Agent", true) || name.equals("Content-Length", true) || name.equals("Host", true)) return@forEach
+            vs.forEach { v -> if (v != null) filtered.getOrPut(name) { mutableListOf() }.add(v) }
+        }
+        filtered.forEach { (k, vs) -> vs.forEach { v -> runCatching { rb.header(k, v) } } }
+        rb.header("User-Agent", USER_AGENT)
+        val bodyPublisher = if (bodyBytes != null) HttpRequest.BodyPublishers.ofByteArray(bodyBytes) else HttpRequest.BodyPublishers.noBody()
+        rb.method(method, bodyPublisher)
+        val httpReq = rb.build()
+        try {
+            val resp = client.send(httpReq, HttpResponse.BodyHandlers.ofString())
+            val code = resp.statusCode()
+            if (code == 429) {
+                throw IOException("HTTP 429 reCaptcha challenge requested")
+            }
+            val respHeaders = linkedMapOf<String, MutableList<String>>()
+            resp.headers().map().forEach { (k, vs) ->
+                if (k != null) respHeaders[k] = vs?.toMutableList() ?: mutableListOf()
+            }
+            val latestUrl = resp.uri()?.toString() ?: url
+            return Response(code, "", respHeaders, resp.body() ?: "", latestUrl)
+        } catch (e: IOException) {
+            throw e
+            throw e
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw IOException("Interrupted", e)
+        } catch (e: RuntimeException) {
+            // fail closed with explicit error (no silent empty)
+            throw IOException("Request failed: ${WorkerErrorDiagnostics.redact(e.message ?: e::class.java.simpleName)}", e)
+        }
+    }
+
+    companion object {
+        private const val USER_AGENT =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    }
+}
+
+internal object WorkerErrorDiagnostics {
+    private val secretPatterns = listOf(
+        Regex("(?i)(authorization|proxy-authorization)\\s*[:=]\\s*(?:bearer\\s+)?[^\\s,;]+"),
+        Regex("(?i)(cookie|set-cookie)\\s*[:=]\\s*[^\\r\\n;]+"),
+        Regex("(?i)(token|sig|signature|key|access_token|refresh_token|password|secret)=([^&\\s]+)"),
+        Regex("(?i)https?://[^\\s]+")
+    )
+
+    fun redact(message: String, maxLen: Int = 500): String {
+        var s = message
+        secretPatterns.forEach { r ->
+            s = when {
+                r.pattern.contains("https?") -> s.replace(r) { m -> redactUrl(m.value) }
+                r.pattern.contains("token|sig") -> s.replace(r) { m -> m.groupValues[1] + "=<redacted>" }
+                else -> s.replace(r) { m -> m.groupValues[1] + ": <redacted>" }
+            }
+        }
+        s = s.replace(Regex("[\r\n\t]+"), " ").trim()
+        if (s.length > maxLen) s = s.take(maxLen) + "…"
+        return s
+    }
+
+    fun redactUrl(url: String): String {
+        return runCatching {
+            val u = URI(url)
+            val scheme = u.scheme ?: "url"
+            val host = u.host ?: "<redacted-host>"
+            val port = if (u.port > 0 && u.port != 80 && u.port != 443) ":${u.port}" else ""
+            // Do not expose path/query/fragment (may contain signed tokens).
+            "$scheme://$host$port/<redacted>"
+        }.getOrElse { "<redacted-url>" }
+    }
+
+    fun causeChain(t: Throwable, maxDepth: Int = 6): List<WorkerErrorCause> {
+        val out = mutableListOf<WorkerErrorCause>()
+        val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+        var cur: Throwable? = t
+        var depth = 0
+        while (cur != null && depth < maxDepth && seen.add(cur)) {
+            out += WorkerErrorCause(
+                type = cur::class.java.name,
+                message = redact(cur.message ?: cur::class.java.simpleName)
+            )
+            cur = cur.cause
+            depth++
+        }
+        if (cur != null) {
+            out += WorkerErrorCause(type = "cycle_or_depth_limited", message = "cause chain truncated")
+        }
+        return out
+    }
+
+    fun codeFor(t: Throwable): String = when {
+        t is IOException && (t.message?.contains("429") == true || t.message?.contains("reCaptcha", true) == true) -> "UPSTREAM_CHALLENGE"
+        t is IOException -> "IO_FAILURE"
+        t is IllegalArgumentException -> "INVALID_ARGUMENT"
+        t is SecurityException -> "SECURITY_DENIED"
+        else -> "UNEXPECTED_FAILURE"
+    }
+}
+
 fun main(args: Array<String>) {
     // Reserve real stdout for protocol frames only. Redirect System.out to stderr so
     // plugin/library println() calls cannot corrupt the IPC stream.
@@ -127,14 +307,23 @@ fun main(args: Array<String>) {
     val dexVersion = argValue(args, "--dex-converter-version") ?: "unknown"
     val dexWorkDir = argValue(args, "--dex-work-dir")?.let { File(it) }
     val proxySocket = argValue(args, "--restricted-proxy-socket")?.let { File(it) }
+    var proxyPort: Int? = null
     if (proxySocket != null) {
-        val port = startRestrictedProxyBridge(proxySocket)
+        proxyPort = startRestrictedProxyBridge(proxySocket)
         System.setProperty("http.proxyHost", "127.0.0.1")
-        System.setProperty("http.proxyPort", port.toString())
+        System.setProperty("http.proxyPort", proxyPort.toString())
         System.setProperty("https.proxyHost", "127.0.0.1")
-        System.setProperty("https.proxyPort", port.toString())
+        System.setProperty("https.proxyPort", proxyPort.toString())
         // Avoid localhost bypass for proxy.
         System.setProperty("http.nonProxyHosts", "")
+    }
+    val newPipeInitError = WorkerNewPipe.ensureInitialized(proxyPort)
+    if (newPipeInitError != null) {
+        // Fail closed for NewPipe usage: init error recorded; downloader absent/unusable.
+        // Worker stays up so non-NewPipe operations still report normally; NewPipe calls fail explicitly.
+        System.err.println("worker: NewPipe init failed (fail-closed, NewPipe unavailable): $newPipeInitError")
+    } else {
+        System.err.println("worker: NewPipe initialized (restrictedProxy=${proxyPort != null}, directEgress=${proxyPort == null})")
     }
 
     val app = WorkerApp(
@@ -151,7 +340,7 @@ fun main(args: Array<String>) {
 
 object WorkerJson {
     val instance: Json = Json {
-        ignoreUnknownKeys = false
+        ignoreUnknownKeys = true
         explicitNulls = false
         encodeDefaults = true
         classDiscriminator = "kind"
@@ -208,7 +397,7 @@ class WorkerApp(
                     val code = if (t.message?.contains("Unsupported protocol version") == true) "INCOMPATIBLE_PROTOCOL" else "MALFORMED_REQUEST"
                     // Try to emit a fatal error; stream may be desynced so exit afterward.
                     runCatching {
-                        writeFrame(errorFrame(null, code, "Frame read error: ${t.message}", fatal = true))
+                        writeFrame(errorFrame(null, code, "Frame read error: ${t.message}", fatal = true, operation = "read_frame", cause = t))
                     }
                     stateRef.set(WorkerState.FAILED)
                     return 2
@@ -319,7 +508,7 @@ class WorkerApp(
                 DexCompatibilityPreflight().inspect(artifact)
             } catch (t: Throwable) {
                 log("worker: dex preflight failed: ${t.message}")
-                return errorFrame(frame.requestId, "DEX_PREFLIGHT_REJECTED", "Preflight failed: ${t.message}", false)
+                return errorFrame(frame.requestId, "DEX_PREFLIGHT_REJECTED", "Preflight failed: ${t.message}", false, operation = "dex_preflight", cause = t)
             }
             if (!preflight.accepted) {
                 val reason = preflight.reasons.joinToString("; ") { "${it.code}: ${it.message}" }
@@ -348,7 +537,7 @@ class WorkerApp(
             } catch (t: Throwable) {
                 runCatching { outJar.delete() }
                 log("worker: dex conversion failed: ${t.message}")
-                return errorFrame(frame.requestId, "DEX_CONVERSION_FAILED", "DEX conversion failed: ${t.message}", false)
+                return errorFrame(frame.requestId, "DEX_CONVERSION_FAILED", "DEX conversion failed: ${t.message}", false, operation = "dex_conversion", cause = t)
             }
         } else {
             artifact
@@ -358,13 +547,13 @@ class WorkerApp(
             loader.loadJar(toLoad)
         } catch (t: Throwable) {
             log("worker: load exception: ${t.message}")
-            return errorFrame(frame.requestId, "CLASS_LOADING_FAILURE", "Plugin load threw: ${t.message}", false)
+            return errorFrame(frame.requestId, "CLASS_LOADING_FAILURE", "Plugin load threw: ${t.message}", false, operation = "load_extension", cause = t)
         }
 
         return when (result) {
             is PluginLoadResult.Failure -> {
                 log("worker: load failed class=${result.className} error=${result.error}")
-                errorFrame(frame.requestId, "PLUGIN_LOAD_FAILURE", result.error, false)
+                errorFrame(frame.requestId, "PLUGIN_LOAD_FAILURE", result.error, false, operation = "load_extension")
             }
             is PluginLoadResult.Success -> {
                 val loaded = result.loaded
@@ -432,7 +621,7 @@ class WorkerApp(
             )
         } catch (t: Throwable) {
             log("worker: search failed provider=${provider.name}: ${t.message}")
-            errorFrame(frame.requestId, "PROVIDER_OPERATION_FAILURE", "Search failed: ${t.message}", false)
+            errorFrame(frame.requestId, "PROVIDER_OPERATION_FAILURE", "Search failed: ${t.message}", false, operation = "search", cause = t)
         }
     }
 
@@ -478,7 +667,7 @@ class WorkerApp(
             )
         } catch (t: Throwable) {
             log("worker: loadDetails failed provider=${provider.name}: ${t.message}")
-            errorFrame(frame.requestId, "PROVIDER_OPERATION_FAILURE", "Load details failed: ${t.message}", false)
+            errorFrame(frame.requestId, "PROVIDER_OPERATION_FAILURE", "Load details failed: ${t.message}", false, operation = "load_details", cause = t)
         }
     }
 
@@ -515,7 +704,7 @@ class WorkerApp(
             )
         } catch (t: Throwable) {
             log("worker: loadLinks failed provider=${provider.name}: ${t.message}")
-            errorFrame(frame.requestId, "PROVIDER_OPERATION_FAILURE", "Load links failed: ${t.message}", false)
+            errorFrame(frame.requestId, "PROVIDER_OPERATION_FAILURE", "Load links failed: ${t.message}", false, operation = "load_links", cause = t)
         }
     }
 
@@ -597,11 +786,30 @@ class WorkerApp(
         return runCatching { json.decodeFromJsonElement<ErrorPayload>(payload).fatal }.getOrDefault(false)
     }
 
-    private fun errorFrame(requestId: String?, code: String, message: String, fatal: Boolean): WorkerFrame {
+    private fun errorFrame(
+        requestId: String?,
+        code: String,
+        message: String,
+        fatal: Boolean,
+        operation: String? = null,
+        cause: Throwable? = null,
+    ): WorkerFrame {
+        val redacted = WorkerErrorDiagnostics.redact(message)
+        val causes = cause?.let { WorkerErrorDiagnostics.causeChain(it) } ?: emptyList()
+        val exClass = cause?.javaClass?.name
         return WorkerFrame(
             requestId = requestId,
             type = WorkerMessageType.ERROR,
-            payload = json.encodeToJsonElement(ErrorPayload(code = code, message = message, fatal = fatal))
+            payload = json.encodeToJsonElement(
+                ErrorPayload(
+                    code = code,
+                    message = redacted,
+                    fatal = fatal,
+                    operation = operation,
+                    exceptionClass = exClass,
+                    causes = causes,
+                )
+            )
         )
     }
 

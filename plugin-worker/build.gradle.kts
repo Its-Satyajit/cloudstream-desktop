@@ -17,6 +17,8 @@ dependencies {
     implementation(kotlin("stdlib"))
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
+    // Needed for worker-scoped NewPipe downloader init (used by library extractors/plugins).
+    implementation("com.github.teamnewpipe:NewPipeExtractor:v0.26.3")
 
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.0")
