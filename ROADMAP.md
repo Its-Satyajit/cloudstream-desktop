@@ -110,7 +110,20 @@ Status legend: `DONE` (evidence exists), `PARTIAL`, `OPEN`, `BLOCKED`.
 - **Scope:** playback launcher/session model, watch-history save/update, Continue Watching UI, mpv IPC/state polling where safe.
 - **Acceptance:** start playback, quit/finish, see Continue Watching entry; resume from saved position; completion threshold handled.
 - **Edge cases:** unknown duration, near-end, repeated opens, corrupted history file, clock skew, partial playback, multiple episodes.
+- **Design:** `docs/specs/S3-session-resume-design.md` — external mpv IPC transport, session lifecycle, watch-history integration, failure handling.
 - **Evidence (2026-12-10):** `HomeScreen` now saves a `PersistedWatchHistoryRepository` entry when an external playback launch succeeds (`playSource`), so launched items can appear in Continue Watching (`MainScreen` wires real repo). Verification: `./gradlew :desktopApp:test --tests com.example.cloudstream.desktop.ui.HomeScreenLogicTest --tests com.example.cloudstream.desktop.storage.FileWatchHistoryStorageTest` PASS. Not done: no mpv IPC position/duration tracking, no resume-from-saved-position, no completion threshold, no GUI E2E proof.
+- **Implementation progress (2026-12-10):**
+  - S3a DONE: `MpvIpcTransport` with JSON framing, request/response correlation, event channel, timeout/retry handling (`desktopApp/src/jvmMain/kotlin/com/example/cloudstream/desktop/playback/ipc/MpvIpcTransport.kt`)
+  - S3b DONE: `MpvSession` state machine with process management, property observation (position/duration), watch-history persistence (`desktopApp/src/jvmMain/kotlin/com/example/cloudstream/desktop/playback/session/MpvSession.kt`)
+  - S3c DONE: Watch-history integration in session (periodic position save, completion threshold 90%, unknown-duration/live handling) (`MpvSession.kt`)
+  - S3d DONE: `MpvSessionManager` wires session into launcher, replaces previous session on new launch, exposes UI StateFlows (`desktopApp/src/jvmMain/kotlin/com/example/cloudstream/desktop/playback/session/MpvSessionManager.kt`)
+  - S3e DONE: Fake mpv IPC server fixture for deterministic testing (`desktopApp/src/jvmTest/kotlin/com/example/cloudstream/desktop/playback/ipc/FakeMpvIpcServer.kt`)
+- **Tests passing:** `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.playback.*"` BUILD SUCCESSFUL (2026-12-10). `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.ui.HomeScreenLogicTest"` BUILD SUCCESSFUL (2026-12-10). `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.ui.WatchHistoryViewModelTest"` BUILD SUCCESSFUL (2026-12-10).
+- **Remaining:** mpv IPC position/duration tracking verification with real mpv process, resume-from-saved-position GUI E2E, completion threshold GUI E2E.
+- **Next atomic tickets:**
+  - S3f: Real mpv IPC integration test (gated, requires mpv binary)
+  - S3g: Resume-from-saved-position GUI integration
+  - S3h: Completion threshold UI integration
 
 ### Slice S4 — Plugin catalog/install/activate lifecycle (safe)
 - **Status:** PARTIAL
@@ -188,6 +201,11 @@ S0 Baseline
       └─ S6 Library/API parity
           └─ S7 Android boundary (only evidence-driven)
 S8 ✅ DONE
+
+Evidence (2026-12-10):
+- S3 reconnaissance complete. Design specification written at `docs/specs/S3-session-resume-design.md`. Decision: external mpv only for first implementation; embedded libmpv deferred.
+- S3a-e implementation complete with deterministic fake mpv IPC fixture tests passing.
+- S8 atomic writes (FileWatchHistoryStorage, AppLogStore) and store recovery tests PASS (2026-12-10).
 
 Evidence (2026-12-10):
 - `shared/.../VersionedJson.kt` - schema v1 envelope format for bookmarks/settings/watch-history/repo/plugin-download stores

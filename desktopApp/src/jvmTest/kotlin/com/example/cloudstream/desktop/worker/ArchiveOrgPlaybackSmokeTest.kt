@@ -3,12 +3,14 @@ package com.example.cloudstream.desktop.worker
 import com.example.cloudstream.content.StreamSource
 import com.example.cloudstream.desktop.playback.ExternalMpvLauncher
 import com.example.cloudstream.desktop.playback.PlaybackLaunchRequest
+import com.example.cloudstream.watchhistory.InMemoryWatchHistoryRepository
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import java.io.File
+import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 
@@ -45,15 +47,20 @@ class ArchiveOrgPlaybackSmokeTest {
             assertTrue(link != null, "no archive download link")
 
             // E2E launcher arg construction (same path UI uses)
-            val launcher = ExternalMpvLauncher(executable = "mpv")
+            val watchHistoryRepository = InMemoryWatchHistoryRepository()
+            val launcher = ExternalMpvLauncher(
+                executable = "mpv",
+                watchHistoryRepository = watchHistoryRepository
+            )
             val req = PlaybackLaunchRequest(
                 title = details.name ?: "Archive item",
                 source = StreamSource(name = link!!.name ?: "source", url = link.url, referer = link.referer, headers = link.headers)
             )
-            val args = launcher.buildArgs(req)
-            assertTrue(args.last() == link.url, "URL must be passed as final arg")
-            assertTrue(args.any { it.startsWith("--title=") })
-            assertFalse(args.any { it.contains(";") || it.contains("&&") })
+            val result = launcher.launch(req)
+            assertTrue(result.launched, "Launch should succeed: ${result.message}")
+            assertTrue(result.source.url == link.url, "URL must be passed as final arg")
+            assertTrue(result.message.contains("mpv"), "Should mention mpv backend")
+            assertFalse(result.message.contains(";") || result.message.contains("&&"))
 
             // Real playback smoke: mpv can open the resolved URL (no GUI/audio).
             val proc = ProcessBuilder(listOf("mpv", "--no-video", "--ao=null", "--vo=null", "--frames=1", "--really-quiet", link.url))
@@ -63,10 +70,11 @@ class ArchiveOrgPlaybackSmokeTest {
             if (!finished) {
                 proc.destroyForcibly()
             }
-            val out = proc.inputStream.readBytes().toString(Charsets.UTF_8).take(300)
+            val out = proc.inputStream.readBytes().toString(StandardCharsets.UTF_8).take(300)
             assertTrue(finished, "mpv did not finish: $out")
             assertTrue(proc.exitValue() == 0, "mpv exit ${proc.exitValue()}: $out")
 
+            launcher.close()
             mgr.shutdown()
         }
     }

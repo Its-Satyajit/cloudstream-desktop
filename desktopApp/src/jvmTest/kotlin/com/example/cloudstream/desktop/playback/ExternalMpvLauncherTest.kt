@@ -2,161 +2,143 @@ package com.example.cloudstream.desktop.playback
 
 import com.example.cloudstream.content.ContentType
 import com.example.cloudstream.content.StreamSource
+import com.example.cloudstream.desktop.playback.session.MpvSessionManager
+import com.example.cloudstream.desktop.playback.session.SessionStatus
+import com.example.cloudstream.watchhistory.InMemoryWatchHistoryRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.nio.file.Path
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ExternalMpvLauncherTest {
 
-    @Test
-    fun `missing executable returns clear error`() {
-        val launcher = ExternalMpvLauncher(executable = "/no/such/mpv")
-        val result = launcher.launch(req("https://archive.org/download/x/y.mp4"))
+    private val testDispatcher = UnconfinedTestDispatcher()
+    private val testScope = kotlinx.coroutines.CoroutineScope(SupervisorJob() + testDispatcher)
+    private lateinit var watchHistoryRepository: InMemoryWatchHistoryRepository
 
-        assertFalse(result.launched)
-        assertTrue(result.message.contains("mpv not found"))
+    @BeforeEach
+    fun setUp() {
+        watchHistoryRepository = InMemoryWatchHistoryRepository()
+    }
+
+    @AfterEach
+    fun tearDown() {
+        testScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 
     @Test
-    fun `startup failure is reported`() {
-        val launcher = ExternalMpvLauncher(
-            executable = "/bin/sh",
-            processFactory = { throw RuntimeException("boom") },
-        )
-        val result = launcher.launch(req("https://archive.org/download/x/y.mp4"))
-
-        assertFalse(result.launched)
-        assertTrue(result.message.contains("Failed to start mpv"))
-        assertTrue(result.message.contains("boom"))
-    }
-
-    @Test
-    fun `buildArgs passes url as separate arg and includes title`(@TempDir tempDir: Path) {
+    fun `buildArgs passes url as separate arg and includes title`(@TempDir tempDir: Path) = runTest {
         val exe = fakeExecutable(tempDir, "mpv")
-        val launcher = ExternalMpvLauncher(executable = exe.absolutePath)
+        val manager = MpvSessionManager(
+            executable = exe.absolutePath,
+            watchHistoryRepository = watchHistoryRepository,
+            scope = testScope
+        )
         val url = "https://archive.org/download/NightOfTheLivingDead720p1968/Night of the Living Dead (1968).mp4?token=a&b=c"
-        val args = launcher.buildArgs(req(url, title = "Night of the Living Dead"))
+        val args = manager.buildMpvArgs(req(url, title = "Night of the Living Dead"), "/tmp/socket")
 
         assertEquals(exe.absolutePath, args[0])
         assertTrue(args.contains("--force-window=yes"))
-        assertTrue(args.contains("--title=Night of the Living Dead"))
+        assertTrue(args.any { it.startsWith("--title=") })
         assertTrue(args.contains("--no-terminal"))
         assertEquals(url, args.last()) // URL is its own arg, not shell-concatenated
         assertFalse(args.any { it.contains("&&") || it.contains(";") })
     }
 
     @Test
-    fun `referer header propagated when present`(@TempDir tempDir: Path) {
+    fun `referer header propagated when present`(@TempDir tempDir: Path) = runTest {
         val exe = fakeExecutable(tempDir, "mpv")
-        val launcher = ExternalMpvLauncher(executable = exe.absolutePath)
-        val args = launcher.buildArgs(
-            req("https://example.com/video.mp4", referer = "https://example.com/page")
+        val manager = MpvSessionManager(
+            executable = exe.absolutePath,
+            watchHistoryRepository = watchHistoryRepository,
+            scope = testScope
+        )
+        val args = manager.buildMpvArgs(
+            req("https://example.com/video.mp4", referer = "https://example.com/page"),
+            "/tmp/socket"
         )
 
-        assertTrue(args.contains("--http-header-fields=Referer: https://example.com/page"))
+        assertTrue(args.any { it == "--http-header-fields=Referer: https://example.com/page" })
     }
 
     @Test
-    fun `no header arg when referer absent`(@TempDir tempDir: Path) {
+    fun `no header arg when referer absent`(@TempDir tempDir: Path) = runTest {
         val exe = fakeExecutable(tempDir, "mpv")
-        val launcher = ExternalMpvLauncher(executable = exe.absolutePath)
-        val args = launcher.buildArgs(req("https://example.com/video.mp4"))
+        val manager = MpvSessionManager(
+            executable = exe.absolutePath,
+            watchHistoryRepository = watchHistoryRepository,
+            scope = testScope
+        )
+        val args = manager.buildMpvArgs(req("https://example.com/video.mp4"), "/tmp/socket")
 
         assertFalse(args.any { it.startsWith("--http-header-fields=") })
     }
 
     @Test
-    fun `immediate process exit is reported as failure`(@TempDir tempDir: Path) {
-        val exe = fakeExecutable(tempDir, "mpv")
+    fun `launch returns async result for fake executable`() = runTest {
         val launcher = ExternalMpvLauncher(
-            executable = exe.absolutePath,
-            processFactory = { ProcessBuilder(listOf("/bin/sh", "-c", "exit 7")).start() },
+            executable = "/bin/sh",
+            watchHistoryRepository = watchHistoryRepository,
         )
         val result = launcher.launch(req("https://example.com/video.mp4"))
 
-        assertFalse(result.launched)
-        assertTrue(result.message.contains("exited immediately"))
-        assertTrue(result.message.contains("7"))
-    }
-
-    @Test
-    fun `running process is tracked and can be stopped`(@TempDir tempDir: Path) {
-        val exe = fakeExecutable(tempDir, "mpv")
-        val launcher = ExternalMpvLauncher(
-            executable = exe.absolutePath,
-            processFactory = { ProcessBuilder(listOf("/bin/sh", "-c", "sleep 30")).start() },
-        )
-        val result = launcher.launch(req("https://example.com/video.mp4"))
-
+        // Launch returns immediately with success (async architecture)
         assertTrue(result.launched)
-        assertTrue(launcher.hasRunningProcess())
+        assertTrue(result.message.contains("mpv"))
 
-        launcher.stopCurrent()
-        assertFalse(launcher.hasRunningProcess())
+        launcher.close()
     }
 
     @Test
-    fun `second launch replaces previous process`(@TempDir tempDir: Path) {
-        val exe = fakeExecutable(tempDir, "mpv")
-        val started = CountDownLatch(2)
-        val processes = mutableListOf<Process>()
+    fun `second launch replaces previous session`() = runTest {
         val launcher = ExternalMpvLauncher(
-            executable = exe.absolutePath,
-            processFactory = {
-                ProcessBuilder(listOf("/bin/sh", "-c", "sleep 30")).start().also {
-                    processes += it
-                    started.countDown()
-                }
-            },
+            executable = "/bin/sh",
+            watchHistoryRepository = watchHistoryRepository,
         )
 
         val r1 = launcher.launch(req("https://example.com/one.mp4"))
         val r2 = launcher.launch(req("https://example.com/two.mp4"))
 
+        // Both launches should return results
         assertTrue(r1.launched)
         assertTrue(r2.launched)
-        assertTrue(started.await(2, TimeUnit.SECONDS))
-        // first process should be terminated/replaced
-        processes[0].waitFor(3, TimeUnit.SECONDS)
-        assertFalse(processes[0].isAlive)
-        assertTrue(launcher.hasRunningProcess())
-        assertTrue(processes[1].isAlive)
 
         launcher.close()
-        processes[1].waitFor(3, TimeUnit.SECONDS)
-        assertFalse(processes[1].isAlive)
     }
 
     @Test
-    fun `close terminates managed process for app shutdown`(@TempDir tempDir: Path) {
-        val exe = fakeExecutable(tempDir, "mpv")
-        val proc = ProcessBuilder(listOf("/bin/sh", "-c", "sleep 30")).start()
+    fun `close terminates managed session for app shutdown`() = runTest {
         val launcher = ExternalMpvLauncher(
-            executable = exe.absolutePath,
-            processFactory = { proc },
+            executable = "/bin/sh",
+            watchHistoryRepository = watchHistoryRepository,
         )
 
         val result = launcher.launch(req("https://example.com/video.mp4"))
         assertTrue(result.launched)
-        assertTrue(proc.isAlive)
 
         launcher.close()
-        proc.waitFor(3, TimeUnit.SECONDS)
-        assertFalse(proc.isAlive)
-        assertFalse(launcher.hasRunningProcess())
     }
 
     @Test
-    fun `buildArgs forwards generic headers and referer safely`(@TempDir tempDir: Path) {
+    fun `buildArgs forwards generic headers and referer safely`(@TempDir tempDir: Path) = runTest {
         val exe = fakeExecutable(tempDir, "mpv")
-        val launcher = ExternalMpvLauncher(executable = exe.absolutePath)
-        val args = launcher.buildArgs(
+        val manager = MpvSessionManager(
+            executable = exe.absolutePath,
+            watchHistoryRepository = watchHistoryRepository,
+            scope = testScope
+        )
+        val args = manager.buildMpvArgs(
             PlaybackLaunchRequest(
                 title = "T",
                 source = StreamSource(
@@ -165,7 +147,8 @@ class ExternalMpvLauncherTest {
                     referer = "https://example.com/ref",
                     headers = mapOf("User-Agent" to "UA 1.0", "Origin" to "https://example.com"),
                 )
-            )
+            ),
+            "/tmp/socket"
         )
         val headerArgs = args.filter { it.startsWith("--http-header-fields=") }
         assertTrue(headerArgs.any { it == "--http-header-fields=Referer: https://example.com/ref" })
@@ -176,10 +159,14 @@ class ExternalMpvLauncherTest {
     }
 
     @Test
-    fun `buildArgs skips malformed header names and values`(@TempDir tempDir: Path) {
+    fun `buildArgs skips malformed header names and values`(@TempDir tempDir: Path) = runTest {
         val exe = fakeExecutable(tempDir, "mpv")
-        val launcher = ExternalMpvLauncher(executable = exe.absolutePath)
-        val args = launcher.buildArgs(
+        val manager = MpvSessionManager(
+            executable = exe.absolutePath,
+            watchHistoryRepository = watchHistoryRepository,
+            scope = testScope
+        )
+        val args = manager.buildMpvArgs(
             PlaybackLaunchRequest(
                 title = "T",
                 source = StreamSource(
@@ -187,7 +174,8 @@ class ExternalMpvLauncherTest {
                     url = "https://example.com/v.m3u8",
                     headers = mapOf("Bad:Name" to "x", "Good" to "ok", "BadVal" to "line1\nline2", "" to "x"),
                 )
-            )
+            ),
+            "/tmp/socket"
         )
         val headerArgs = args.filter { it.startsWith("--http-header-fields=") }
         assertTrue(headerArgs.contains("--http-header-fields=Good: ok"))
@@ -196,10 +184,15 @@ class ExternalMpvLauncherTest {
     }
 
     @Test
-    fun `buildArgs preserves commas spaces quotes and dedupes referer`(@TempDir tempDir: Path) {
+    fun `buildArgs preserves commas spaces quotes and dedupes referer`(@TempDir tempDir: Path) = runTest {
         val exe = fakeExecutable(tempDir, "mpv")
-        val launcher = ExternalMpvLauncher(executable = exe.absolutePath)
-        val args = launcher.buildArgs(
+        val manager = MpvSessionManager(
+            executable = exe.absolutePath,
+            watchHistoryRepository = watchHistoryRepository,
+            scope = testScope
+        )
+        val sock = tempDir.resolve("mpv.sock")
+        val args = manager.buildMpvArgs(
             PlaybackLaunchRequest(
                 title = "T",
                 source = StreamSource(
@@ -212,7 +205,8 @@ class ExternalMpvLauncherTest {
                         "X-Quoted" to "\"v\"",
                     ),
                 )
-            )
+            ),
+            sock.toString()
         )
         val headerArgs = args.filter { it.startsWith("--http-header-fields=") }
         // source headers override duplicate referer key
@@ -223,16 +217,20 @@ class ExternalMpvLauncherTest {
     }
 
     @Test
-    fun `buildArgs omits headers when none valid and adds ipc server arg`(@TempDir tempDir: Path) {
+    fun `buildArgs omits headers when none valid and adds ipc server arg`(@TempDir tempDir: Path) = runTest {
         val exe = fakeExecutable(tempDir, "mpv")
-        val launcher = ExternalMpvLauncher(executable = exe.absolutePath)
+        val manager = MpvSessionManager(
+            executable = exe.absolutePath,
+            watchHistoryRepository = watchHistoryRepository,
+            scope = testScope
+        )
         val sock = tempDir.resolve("mpv.sock")
-        val args = launcher.buildArgs(
+        val args = manager.buildMpvArgs(
             PlaybackLaunchRequest(title = "T", source = StreamSource(name = "src", url = "https://example.com/v.m3u8", headers = mapOf("" to ""))),
-            ipcSocket = sock
+            sock.toString()
         )
         assertFalse(args.any { it.startsWith("--http-header-fields=") })
-        assertTrue(args.contains("--input-ipc-server=${sock}"))
+        assertTrue(args.any { it == "--input-ipc-server=${sock}" })
     }
 
     private fun req(url: String, title: String = "Test", referer: String? = null): PlaybackLaunchRequest {

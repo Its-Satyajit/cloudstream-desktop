@@ -33,7 +33,7 @@ import com.example.cloudstream.watchhistory.WatchHistoryRepository
 import com.example.cloudstream.desktop.worker.DesktopWorkerLifecycle
 import com.example.cloudstream.desktop.worker.WorkerBackedContentProvider
 import com.example.cloudstream.desktop.worker.WorkerLaunchConfig
-import com.example.cloudstream.desktop.playback.ExternalMpvLauncher
+import com.example.cloudstream.desktop.playback.session.MpvSessionManager
 import com.example.cloudstream.content.ContentProvider
 import com.example.cloudstream.content.DemoContentProvider
 import java.io.File
@@ -137,12 +137,12 @@ fun main() = application {
     val logStore = AppLogStore().also { it.append("CloudStream Desktop starting") }
     var provider by remember { mutableStateOf<ContentProvider>(loadRealProvider(logStore, workerLifecycle)) }
     logStore.append("Active content provider: ${provider.name}")
-    val playbackLauncher = ExternalMpvLauncher()
-    Runtime.getRuntime().addShutdownHook(Thread({ runCatching { playbackLauncher.close() } }, "cs-mpv-shutdown"))
-    logStore.append("Playback backend: external mpv (${ExternalMpvLauncher.resolveMpvExecutable()})")
     val repository = PersistedWatchHistoryRepository(FileWatchHistoryStorage())
     val bookmarks = PersistedBookmarkRepository(FileWatchHistoryStorage(DesktopPaths.bookmarksFile()))
     val settings = JsonSettingsStore(FileWatchHistoryStorage(DesktopPaths.settingsFile()))
+    val playbackLauncher = MpvSessionManager(watchHistoryRepository = repository)
+    Runtime.getRuntime().addShutdownHook(Thread({ runCatching { playbackLauncher.close() } }, "cs-mpv-shutdown"))
+    logStore.append("Playback backend: external mpv (${MpvSessionManager.resolveMpvExecutable()})")
     val activateDownloaded: (com.example.cloudstream.plugins.DownloadedPlugin) -> Result<String> = { record ->
         runCatching {
             val file = File(record.filePath)
