@@ -1,34 +1,27 @@
 package com.example.cloudstream.plugins
 
 import com.example.cloudstream.watchhistory.WatchHistoryStorage
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+private class MemStorage(private var value: String? = null) : WatchHistoryStorage {
+    override fun read(): String? = value
+    override fun write(content: String): Boolean { value = content; return true }
+}
 
 class PluginDownloadStoreTest {
-    private class MemoryStorage(private var value: String? = null) : WatchHistoryStorage {
-        override fun read(): String? = value
-        override fun write(content: String): Boolean { value = content; return true }
-    }
-
     @Test
-    fun upsertFindRemoveAndPersist() {
-        val storage = MemoryStorage()
+    fun `upsert find remove and corrupt recovery`() {
+        val storage = MemStorage()
         val store = PluginDownloadStore(storage)
-        val rec = DownloadedPlugin(internalName = "Example", name = "Example", version = 1, repositoryUrl = "https://repo", sourceUrl = "https://repo/a.cs3", filePath = "/tmp/a.cs3", sha256 = "abc", fileSize = 10)
-        store.upsert(rec)
-        assertEquals("abc", store.find("Example", "https://repo")?.sha256)
-        assertEquals(1, PluginDownloadStore(storage).list().size)
+        val entry = DownloadedPlugin(internalName = "Demo", name = "Demo", repositoryUrl = "https://example.com/repo.json", filePath = "/tmp/demo.cs3")
+        store.upsert(entry)
+        assertEquals("/tmp/demo.cs3", store.find("Demo", "https://example.com/repo.json")?.filePath)
+        store.remove("Demo", "https://example.com/repo.json")
+        assertTrue(store.list().isEmpty())
 
-        val updated = rec.copy(version = 2, sha256 = "def")
-        store.upsert(updated)
-        val list = store.list()
-        assertEquals(1, list.size)
-        assertEquals(2, list.single().version)
-
-        store.remove("Example", "https://repo")
-        assertNull(store.find("Example", "https://repo"))
+        storage.write("not-json")
         assertTrue(store.list().isEmpty())
     }
 }

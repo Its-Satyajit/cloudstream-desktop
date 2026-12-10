@@ -155,6 +155,8 @@ interface WatchHistoryRepository {
 interface WatchHistoryStorage {
     fun read(): String?
     fun write(content: String): Boolean
+    /** Best-effort backup before destructive migration. Default no-op for in-memory/fake stores. */
+    fun backupLegacyIfNeeded(legacyContent: String): Boolean = true
 }
 
 /**
@@ -222,7 +224,7 @@ class InMemoryWatchHistoryRepository : WatchHistoryRepository {
      */
     override suspend fun getLastWatched(id: String): PlaybackPosition? {
         val entry = watchHistoryEntries.find { it.id == id } ?: return null
-        if (entry.durationMs <= 0L) return null
+        // durationMs == 0 means the duration is unknown (live/unfinished stream), not completed.
         return PlaybackPosition(entry.positionMs, entry.durationMs, entry.lastWatchedAt ?: System.currentTimeMillis())
     }
     
@@ -249,10 +251,11 @@ class InMemoryWatchHistoryRepository : WatchHistoryRepository {
  */
 class PersistedWatchHistoryRepository(
     private val storage: WatchHistoryStorage,
-    private val json: Json = Json { ignoreUnknownKeys = true; prettyPrint = false }
+    private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }
 ) : WatchHistoryRepository {
     private val watchHistoryEntries = mutableListOf<WatchHistoryEntry>()
     private val _resumeState = MutableStateFlow<List<ResumeWatchingResult>>(emptyList())
+    private var persistEnabled: Boolean = true
 
     override val resumeState: StateFlow<List<ResumeWatchingResult>> = _resumeState
 
@@ -294,7 +297,7 @@ class PersistedWatchHistoryRepository(
 
     override suspend fun getLastWatched(id: String): PlaybackPosition? {
         val entry = watchHistoryEntries.find { it.id == id } ?: return null
-        if (entry.durationMs <= 0L) return null
+        // durationMs == 0 means the duration is unknown (live/unfinished stream), not completed.
         return PlaybackPosition(entry.positionMs, entry.durationMs, entry.lastWatchedAt ?: System.currentTimeMillis())
     }
 
@@ -312,7 +315,29 @@ class PersistedWatchHistoryRepository(
 
     private fun loadFromStorage() {
         val raw = storage.read() ?: return
-        val loaded = runCatching { json.decodeFromString<List<WatchHistoryEntry>>(raw) }.getOrElse { return }
+        val unwrapped = com.example.cloudstream.storage.VersionedJson.unwrapOrInvalid(raw)
+        val dataText = when (unwrapped) {
+            is com.example.cloudstream.storage.VersionedJson.UnwrapResult.Invalid -> {
+                persistEnabled = false
+                return // fail closed: preserve original file
+            }
+            is com.example.cloudstream.storage.VersionedJson.UnwrapResult.Legacy -> {
+                if (!storage.backupLegacyIfNeeded(raw)) { persistEnabled = false; return }
+                val parsed = runCatching { json.decodeFromString<List<WatchHistoryEntry>>(unwrapped.data.toString()) }.getOrElse {
+                    persistEnabled = false; return
+                }
+                watchHistoryEntries.clear()
+                watchHistoryEntries.addAll(parsed)
+                publishResumeState()
+                persist() // migrate idempotently
+                return
+            }
+            is com.example.cloudstream.storage.VersionedJson.UnwrapResult.Versioned -> unwrapped.data.toString()
+        }
+        val loaded = runCatching { json.decodeFromString<List<WatchHistoryEntry>>(dataText) }.getOrElse {
+            persistEnabled = false
+            return
+        }
         watchHistoryEntries.clear()
         watchHistoryEntries.addAll(loaded)
         publishResumeState()
@@ -335,6 +360,8 @@ class PersistedWatchHistoryRepository(
     }
 
     private fun persist() {
-        storage.write(json.encodeToString(watchHistoryEntries.toList()))
+        if (!persistEnabled) return
+        val payload = json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(WatchHistoryEntry.serializer()), watchHistoryEntries.toList())
+        storage.write(com.example.cloudstream.storage.VersionedJson.wrap(payload))
     }
 }

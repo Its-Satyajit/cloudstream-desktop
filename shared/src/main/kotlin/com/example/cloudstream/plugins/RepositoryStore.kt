@@ -1,8 +1,9 @@
 package com.example.cloudstream.plugins
 
+import com.example.cloudstream.storage.VersionedJson
 import com.example.cloudstream.watchhistory.WatchHistoryStorage
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 @Serializable
@@ -22,10 +23,31 @@ class RepositoryStore(
         encodeDefaults = true
     }
 ) {
+    private var writeEnabled: Boolean = true
+
     fun list(): List<StoredRepository> {
         val raw = storage.read() ?: return emptyList()
-        return runCatching { json.decodeFromString<List<StoredRepository>>(raw) }.getOrElse { emptyList() }
-            .sortedByDescending { it.addedAt }
+        val unwrapped = VersionedJson.unwrapOrInvalid(raw)
+        val dataText = when (unwrapped) {
+            is VersionedJson.UnwrapResult.Invalid -> {
+                writeEnabled = false
+                return emptyList() // fail closed: preserve original file
+            }
+            is VersionedJson.UnwrapResult.Legacy -> {
+                if (!storage.backupLegacyIfNeeded(raw)) { writeEnabled = false; return emptyList() }
+                // migrate idempotently on next persist; also persist now to complete migration
+                val parsed = runCatching { json.decodeFromString<List<StoredRepository>>(unwrapped.data.toString()) }.getOrElse {
+                    writeEnabled = false; return emptyList()
+                }
+                persist(parsed.sortedByDescending { it.addedAt })
+                return parsed.sortedByDescending { it.addedAt }
+            }
+            is VersionedJson.UnwrapResult.Versioned -> unwrapped.data.toString()
+        }
+        return runCatching { json.decodeFromString<List<StoredRepository>>(dataText) }.getOrElse {
+            writeEnabled = false
+            emptyList()
+        }.sortedByDescending { it.addedAt }
     }
 
     fun add(url: String, name: String = ""): List<StoredRepository> {
@@ -91,7 +113,9 @@ class RepositoryStore(
     }
 
     private fun persist(repos: List<StoredRepository>) {
-        storage.write(json.encodeToString(repos))
+        if (!writeEnabled) return
+        val payload = json.encodeToJsonElement(ListSerializer(StoredRepository.serializer()), repos)
+        storage.write(VersionedJson.wrap(payload))
     }
 }
 

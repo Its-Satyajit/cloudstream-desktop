@@ -56,6 +56,7 @@ fun MainScreen(
     logStore: AppLogStore,
     provider: ContentProvider,
     playbackLauncher: com.example.cloudstream.desktop.playback.PlaybackLauncher = com.example.cloudstream.desktop.playback.DefaultPlaybackLauncher(),
+    onActivateDownloaded: (com.example.cloudstream.plugins.DownloadedPlugin) -> Result<String> = { Result.failure(UnsupportedOperationException("Activation unavailable")) },
 ) {
     var section by remember { mutableStateOf(DesktopSection.HOME) }
 
@@ -73,10 +74,10 @@ fun MainScreen(
             }
             Column(modifier = Modifier.fillMaxSize()) {
                 when (section) {
-                    DesktopSection.HOME -> HomeScreen(provider = provider, playbackLauncher = playbackLauncher, bookmarks = bookmarks, settings = settings)
+                    DesktopSection.HOME -> HomeScreen(provider = provider, playbackLauncher = playbackLauncher, bookmarks = bookmarks, settings = settings, watchHistory = repository)
                     DesktopSection.CONTINUE_WATCHING -> ContinueWatchingScreen(repository = repository)
                     DesktopSection.BOOKMARKS -> BookmarksScreen(repository = bookmarks)
-                    DesktopSection.EXTENSIONS -> ExtensionsScreen()
+                    DesktopSection.EXTENSIONS -> ExtensionsScreen(onActivateDownloaded = onActivateDownloaded)
                     DesktopSection.LOGS -> LogsScreen(logStore = logStore)
                     DesktopSection.SETTINGS -> SettingsScreen(settings = settings)
                 }
@@ -134,7 +135,7 @@ fun main() = application {
     val workerLifecycle = DesktopWorkerLifecycle()
     workerLifecycle.installShutdownHook()
     val logStore = AppLogStore().also { it.append("CloudStream Desktop starting") }
-    val provider = loadRealProvider(logStore, workerLifecycle)
+    var provider by remember { mutableStateOf<ContentProvider>(loadRealProvider(logStore, workerLifecycle)) }
     logStore.append("Active content provider: ${provider.name}")
     val playbackLauncher = ExternalMpvLauncher()
     Runtime.getRuntime().addShutdownHook(Thread({ runCatching { playbackLauncher.close() } }, "cs-mpv-shutdown"))
@@ -142,11 +143,38 @@ fun main() = application {
     val repository = PersistedWatchHistoryRepository(FileWatchHistoryStorage())
     val bookmarks = PersistedBookmarkRepository(FileWatchHistoryStorage(DesktopPaths.bookmarksFile()))
     val settings = JsonSettingsStore(FileWatchHistoryStorage(DesktopPaths.settingsFile()))
+    val activateDownloaded: (com.example.cloudstream.plugins.DownloadedPlugin) -> Result<String> = { record ->
+        runCatching {
+            val file = File(record.filePath)
+            require(file.isFile) { "Downloaded artifact missing: ${record.filePath}" }
+            require(file.name.endsWith(".jar", ignoreCase = true)) { "Only .jar activation is supported in-app right now (cs3 requires dex2jvm config). Use worker smoke/tooling for .cs3." }
+            val classpath = System.getProperty("java.class.path").split(File.pathSeparator).filter { it.isNotBlank() }
+            val stagingRoot = DesktopPaths.appDataDir().resolve("staged-plugins")
+            val staged = com.example.cloudstream.desktop.worker.WorkerArtifactStager.stageJar(file, stagingRoot)
+            val mgr = workerLifecycle.getOrCreateWorker {
+                com.example.cloudstream.desktop.worker.WorkerProcessManager(
+                    WorkerLaunchConfig(
+                        classpath = classpath,
+                        programArgs = listOf("--fixture-root", staged.stagingRoot.toString()),
+                        sandboxStagingRoot = staged.stagingRoot.toFile(),
+                        handshakeTimeout = Duration.ofSeconds(15),
+                    )
+                )
+            }
+            mgr.start()
+            val loaded = mgr.loadExtension(staged.stagedPath.toString(), requestTimeout = Duration.ofSeconds(30))
+            val providerName = loaded.providers.firstOrNull()?.name
+            provider = WorkerBackedContentProvider(worker = mgr, providerName = providerName, name = providerName ?: loaded.manifestName ?: record.name)
+            val msg = "Activated ${record.name} (${loaded.pluginClassName}) provider=${providerName ?: "<none>"}"
+            logStore.append(msg)
+            msg
+        }.onFailure { t -> logStore.append("Activation failed for ${record.name}: ${t.message}") }
+    }
     Window(onCloseRequest = {
         playbackLauncher.close()
         workerLifecycle.close()
         exitApplication()
     }, title = "CloudStream Desktop") {
-        MainScreen(repository = repository, bookmarks = bookmarks, settings = settings, logStore = logStore, provider = provider, playbackLauncher = playbackLauncher)
+        MainScreen(repository = repository, bookmarks = bookmarks, settings = settings, logStore = logStore, provider = provider, playbackLauncher = playbackLauncher, onActivateDownloaded = activateDownloaded)
     }
 }

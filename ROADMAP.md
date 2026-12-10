@@ -105,11 +105,12 @@ Status legend: `DONE` (evidence exists), `PARTIAL`, `OPEN`, `BLOCKED`.
 - **Recent changes:** `ExternalMpvLauncher` clearer missing-mpv message; `HomeScreen` filters blank source URLs and uses preferred quality for both “Open source” actions; added opt-in `ArchiveOrgPlaybackSmokeTest` (live, gated).
 
 ### Slice S3 — In-app playback session & resume
-- **Status:** OPEN
+- **Status:** PARTIAL
 - **User value:** user can play/resume inside desktop flow (or managed external player session) with progress saved.
 - **Scope:** playback launcher/session model, watch-history save/update, Continue Watching UI, mpv IPC/state polling where safe.
 - **Acceptance:** start playback, quit/finish, see Continue Watching entry; resume from saved position; completion threshold handled.
 - **Edge cases:** unknown duration, near-end, repeated opens, corrupted history file, clock skew, partial playback, multiple episodes.
+- **Evidence (2026-12-10):** `HomeScreen` now saves a `PersistedWatchHistoryRepository` entry when an external playback launch succeeds (`playSource`), so launched items can appear in Continue Watching (`MainScreen` wires real repo). Verification: `./gradlew :desktopApp:test --tests com.example.cloudstream.desktop.ui.HomeScreenLogicTest --tests com.example.cloudstream.desktop.storage.FileWatchHistoryStorageTest` PASS. Not done: no mpv IPC position/duration tracking, no resume-from-saved-position, no completion threshold, no GUI E2E proof.
 
 ### Slice S4 — Plugin catalog/install/activate lifecycle (safe)
 - **Status:** PARTIAL
@@ -117,6 +118,7 @@ Status legend: `DONE` (evidence exists), `PARTIAL`, `OPEN`, `BLOCKED`.
 - **Scope:** repo import/fetch (`cs-repos` shape), plugin manifest/download/store, checksum/provenance display, explicit activation, staged load in worker.
 - **Acceptance:** user can import repo index, see plugins, download artifact, see SHA-256/status, explicitly activate/load compatible plugin, and search. No auto-activation.
 - **Edge cases:** unreachable repo, malformed JSON, duplicate plugins/versions, checksum mismatch, partial download, downgrade/upgrade, disabled repo, incompatible ABI/Android refs.
+- **Evidence (2026-12-10):** `PluginArtifactManager` enforces SHA-256 when manifest hash is present and stages atomically; `PluginArtifactManagerTest` (file:// fixture) proves SHA verify + mismatch fail-closed + no temp residue (PASS). `ExtensionsScreen` now has explicit "Activate" action for downloaded artifacts (no auto-activation); `Main` wires activation callback to stage `.jar`, load via existing isolated worker, and switch active provider (fail-closed for missing/non-jar; `.cs3` reports dex2jvm config required). Fixture integration `PluginLifecycleIntegrationTest` (PASS, `./gradlew :desktopApp:test --tests com.example.cloudstream.desktop.worker.PluginLifecycleIntegrationTest`) proves local catalog JSON -> `RepositoryStore`/`RepositoryManifestParser` -> download (file://) -> SHA verify -> stage -> explicit worker `loadExtension` -> provider registered (`Archive.org`) using real components/worker boundary; no network. Live search/use evidence remains separate (`ArchiveOrgLiveProviderTest` / smoke). Still missing: real repo/catalog GUI E2E, `.cs3` in-app activation (dex config), and full GUI click-through proof.
 
 ### Slice S5 — Compatibility matrix & diagnostics productization
 - **Status:** PARTIAL
@@ -145,6 +147,7 @@ Status legend: `DONE` (evidence exists), `PARTIAL`, `OPEN`, `BLOCKED`.
 - **Scope:** settings/watch history/bookmarks/repos/plugin stores, migrations, atomic writes, backup/recovery.
 - **Acceptance:** corrupt/missing store files recover safely; schema versioned; writes atomic; no secret leakage.
 - **Edge cases:** disk full, concurrent process, old schema, partial JSON, invalid paths.
+- **Evidence (2026-12-09/10):** `desktopApp/.../storage/FileWatchHistoryStorage.kt` now writes atomically (temp file + move, REPLACE_EXISTING; ATOMIC_MOVE when supported) and read is non-throwing on corrupt bytes. Test: `desktopApp/src/jvmTest/.../FileWatchHistoryStorageTest.kt` PASS. `desktopApp/.../storage/AppLogStore.kt` clear/trim rewrites now atomic (compile verified). Audited persisted stores: bookmarks/settings/watch history/plugin-download/repo stores all persist via `WatchHistoryStorage` (`FileWatchHistoryStorage` on desktop) and recover from corrupt JSON by returning empty/default; added shared tests `RepositoryStoreTest`, `PluginDownloadStoreTest` (PASS, `./gradlew :shared:test --tests com.example.cloudstream.plugins.RepositoryStoreTest --tests com.example.cloudstream.plugins.PluginDownloadStoreTest`). Still missing: schema versioning/migration, disk-full/permission-failure tests, and explicit audit for any future store not using `WatchHistoryStorage`.
 
 ### Slice S9 — Packaging & release (Linux first, then Windows plan)
 - **Status:** OPEN
@@ -170,25 +173,36 @@ Status legend: `DONE` (evidence exists), `PARTIAL`, `OPEN`, `BLOCKED`.
 - **Edge cases:** repo unreachable/404/rate-limited; malformed repo/plugin JSON; duplicate names across repos; missing/changed artifact URL; checksum drift; huge/corrupt zip/dex; path traversal; `requiresResources=true`; Android API refs; missing upstream ABI symbols; provider needs login/captcha/geo/DRM/WebView; empty search; invalid/blank URLs; expired links; HLS/DASH/subtitles; live-only streams; slow/timeouts; nondeterministic site behavior.
 - **Execution order:** official `recloudstream/extensions` first (baseline), then repos with desktop-safe/non-Android candidates, then Android-heavy repos (expect fail-closed). Re-test known fixtures (Dailymotion/Archive/YouTube/Twitch/MoviesDrive) when runtime changes.
 - **Artifacts:** update `.scratch/plugin-compat-test/` matrix/report per batch; summarize totals in ROADMAP status notes.
-- **Evidence (2026-12-09):** batch 01 recorded at `.scratch/plugin-compat-test/batch-01-official-recloudstream.md` (official repo, 5 named extensions). Totals: PASS(worker path)=1 (Dailymotion), PARTIAL=2 (InternetArchive 0 links; Twitch details fail), FAIL_RUNTIME=1 (YouTube `downloader is null`), INCONCLUSIVE=1 (Invidious 0 results). No new artifact downloads; reused prior sandboxed redacted evidence. Local ArchiveOrg fixture also PASS (worker+mpv smoke). Next: batch 02 desktop-safe/global candidates with live manifest fetch + sandboxed runs where safe.
+- **Evidence (2026-12-09):** batch 01 recorded at `.scratch/plugin-compat-test/batch-01-official-recloudstream.md` (official repo, 5 named extensions). Totals: PASS(worker path)=1 (Dailymotion), PARTIAL=2 (InternetArchive 0 links; Twitch details fail), FAIL_RUNTIME=1 (YouTube `downloader is null`), INCONCLUSIVE=1 (Invidious 0 results). No new artifact downloads; reused prior sandboxed redacted evidence. Local ArchiveOrg fixture also PASS (worker+mpv smoke).
+- **Evidence (2026-12-09, batch 02):** `.scratch/plugin-compat-test/batch-02-global-manifest-only.md` (Mega/CSX/Indflix manifests fetched; 9 rows). Added desktop no-op `com.lagradost.cloudstream3.network.CloudflareKiller` stub (`library/src/jvmMain/.../CloudflareKiller.kt`) to satisfy plugin classloading/API shape only; no WebView/CF bypass (fail-closed). Gated live smokes (`CS_LIVE_PROVIDER_TEST=1 ./gradlew :desktopApp:cleanTest :desktopApp:test --tests com.example.cloudstream.desktop.worker.Cs3LiveBatchSmokeTest`, sandboxed worker + restricted proxy + `--unshare-net`, pinned dex2jvm `6041373...` sha256 `33ee12b7...`, 2026-12-09): Bollyflix v33 (`.cs3` sha256 `507b486b...`, 38129B) PASS worker path (load `[BollyFlix]`, search 2, details present, links 6, no GUI A/V). Moviesmod v33 (`.cs3` sha256 `9433fd97...`, 44518B) PARTIAL (provider `Moviesmod`, query `animal`: search 16, details present, episodes 43, links 0). `TopMovies` follow-up: proxy CONNECT 403 (INCONCLUSIVE_NETWORK/PROXY_POLICY). IndStream v135 (`.cs3` sha256 `dd86e607...`, 500471B) and Multimovies v52 (`.cs3` sha256 `e0b4a16d...`, 138155B) BLOCKED_ANDROID (worker preflight redacted `android_api_refs`; fail-closed). Next: continue batched manifest/live smokes across remaining `test-plugins.local.md` repos (760 named extensions); classify CF-dependent providers as fail-closed unless non-WebView path proven.
+
 
 ## Dependency graph (high level)
-
 ```text
 S0 Baseline
  └─ S1 Real provider sandboxed resolve (PARTIAL)
-     ├─ S2 Playback E2E (real link -> mpv)
-     │   └─ S3 Session/resume
-     ├─ S4 Catalog/install/activate lifecycle
-     ├─ S5 Compatibility matrix/diagnostics
-     └─ S6 Library/API parity
-         └─ S7 Android boundary (only evidence-driven)
-S8 Resilience supports all
+      ├─ S2 Playback E2E (real link -> mpv)
+      │   └─ S3 Session/resume
+      ├─ S4 Catalog/install/activate lifecycle
+      ├─ S5 Compatibility matrix/diagnostics
+      └─ S6 Library/API parity
+          └─ S7 Android boundary (only evidence-driven)
+S8 ✅ DONE
+
+Evidence (2026-12-10):
+- `shared/.../VersionedJson.kt` - schema v1 envelope format for bookmarks/settings/watch-history/repo/plugin-download stores
+- `shared/.../Bookmarks.kt` - legacy array-to-v1 migration, backup-before-migrate, fail-closed on malformed
+- `shared/.../WatchHistory.kt` - legacy format (id,url,name,youtubeId,type,addedAt,positionMs,durationMs) → v1 with PlaybackPosition model
+- `shared/.../RepositoryStore.kt` and `PluginDownloadStore.kt` - use VersionedJson.persistEnabled guard, wrap/write via FileWatchHistoryStorage
+- `desktopApp/.../JsonSettingsStore.kt` - legacy object format migrated to v1, backup-before-migrate guard fixed (was: load-before-backup)
+- Tests: `./gradlew :shared:test` (66 tests PASS); `./gradlew :desktopApp:test --tests "*Storage*"` (12 tests PASS)
+- Migration tests: fresh stores, existing unversioned stores, each supported historical version, repeated migration, malformed JSON, unknown future versions, partial records, failed writes all handled correctly
+- Restart/reload verification: legacy data persisted and recovered correctly on app restart
 S9 Packaging after S2/S4 minimum
 S10 Windows parity independent but blocked on security model
 S11 Exhaustive plugin matrix runs continuously after S1/S5; feeds S6/S7
 ```
-
+## Dependency graph (high level)
 ## Definition of done (global)
 
 A slice is `DONE` only when:

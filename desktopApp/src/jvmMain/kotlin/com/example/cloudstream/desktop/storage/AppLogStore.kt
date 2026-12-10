@@ -1,6 +1,8 @@
 package com.example.cloudstream.desktop.storage
 
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -37,7 +39,8 @@ class AppLogStore(
 
     fun clear() {
         synchronized(lock) {
-            if (file.exists()) file.writeText("")
+            file.parentFile?.mkdirs()
+            atomicWrite("")
         }
     }
 
@@ -45,8 +48,20 @@ class AppLogStore(
 
     private fun trimIfNeededLocked() {
         if (!file.exists()) return
-        val lines = file.readLines()
+        val lines = runCatching { file.readLines() }.getOrElse { return }
         if (lines.size <= maxLines) return
-        file.writeText(lines.takeLast(maxLines).joinToString(separator = "\n", postfix = "\n"))
+        atomicWrite(lines.takeLast(maxLines).joinToString(separator = "\n", postfix = "\n"))
+    }
+
+    private fun atomicWrite(content: String) {
+        val parent = file.parentFile ?: File(".")
+        parent.mkdirs()
+        val tmp = File(parent, "${file.name}.tmp")
+        Files.write(tmp.toPath(), content.toByteArray(Charsets.UTF_8))
+        try {
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: Exception) {
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 }

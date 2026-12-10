@@ -67,6 +67,10 @@ import com.example.cloudstream.desktop.playback.PlaybackLaunchRequest
 import com.example.cloudstream.desktop.playback.PlaybackLauncher
 import com.example.cloudstream.desktop.playback.PlaybackSourceSelector
 import com.example.cloudstream.desktop.storage.JsonSettingsStore
+import com.example.cloudstream.watchhistory.InMemoryWatchHistoryRepository
+import com.example.cloudstream.watchhistory.MediaType
+import com.example.cloudstream.watchhistory.PlaybackPosition
+import com.example.cloudstream.watchhistory.WatchHistoryRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -96,7 +100,8 @@ fun HomeScreen(
     provider: ContentProvider = DemoContentProvider(),
     playbackLauncher: PlaybackLauncher = DefaultPlaybackLauncher(),
     bookmarks: BookmarkRepository = InMemoryBookmarkRepository(),
-    settings: JsonSettingsStore? = null
+    settings: JsonSettingsStore? = null,
+    watchHistory: WatchHistoryRepository = InMemoryWatchHistoryRepository()
 ) {
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
@@ -145,6 +150,24 @@ fun HomeScreen(
         playbackStatus = "Launching ${source.name}..."
         val result = playbackLauncher.launch(PlaybackLaunchRequest(title = detail.name, source = source))
         playbackStatus = result.message
+        if (result.launched) {
+            scope.launch {
+                runCatching {
+                    watchHistory.saveWatchProgress(
+                        id = detail.id,
+                        title = detail.name,
+                        position = PlaybackPosition(position = 0L, duration = 0L),
+                        thumbnailUrl = detail.posterUrl,
+                        type = when (detail.type) {
+                            com.example.cloudstream.content.ContentType.MOVIE -> MediaType.OTHER
+                            com.example.cloudstream.content.ContentType.TV_SERIES -> MediaType.OTHER
+                            com.example.cloudstream.content.ContentType.ANIME -> MediaType.ANIME
+                            else -> MediaType.OTHER
+                        }
+                    )
+                }
+            }
+        }
     }
 
     fun loadSourcesFor(detail: MediaDetail, episode: EpisodeInfo?, autoplayOnLoad: Boolean = false) {

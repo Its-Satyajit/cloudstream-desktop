@@ -58,6 +58,7 @@ fun ExtensionsScreen(
     downloadStore: PluginDownloadStore = remember {
         PluginDownloadStore(FileWatchHistoryStorage(DesktopPaths.pluginDownloadsFile()))
     },
+    onActivateDownloaded: (DownloadedPlugin) -> Result<String> = { Result.failure(UnsupportedOperationException("Activation unavailable")) },
 ) {
     val scope = rememberCoroutineScope()
     val fetcher = remember { RepositoryFetcher() }
@@ -70,6 +71,7 @@ fun ExtensionsScreen(
     var indexPath by remember { mutableStateOf("upstreams/cs-repos-v4.9.1/repos-db.json") }
     var repos by remember { mutableStateOf(repositoryStore.list().map { RepoUiState(it) }) }
     var downloads by remember { mutableStateOf(downloadStore.list()) }
+    var activatingKey by remember { mutableStateOf<String?>(null) }
     var repoStatus by remember { mutableStateOf<String?>(null) }
     var catalogQuery by remember { mutableStateOf("") }
     var selectedPlugin by remember { mutableStateOf<Pair<StoredRepository, PluginListEntry>?>(null) }
@@ -199,6 +201,22 @@ fun ExtensionsScreen(
             runCatching { withContext(Dispatchers.IO) { artifactManager.remove(record) } }
             downloads = downloadStore.remove(record.internalName, record.repositoryUrl)
             repoStatus = "Removed downloaded artifact for ${record.name}."
+        }
+    }
+
+    fun activateDownload(record: DownloadedPlugin) {
+        val key = pluginKey(record.repositoryUrl, PluginListEntry(name = record.name, internalName = record.internalName, url = record.sourceUrl))
+        activatingKey = key
+        repoStatus = "Activating ${record.name} (explicit user action)..."
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { onActivateDownloaded(record) }
+            result.onSuccess { msg ->
+                repoStatus = msg
+                activatingKey = null
+            }.onFailure { e ->
+                repoStatus = "Activation failed: ${e.message ?: "unknown error"}"
+                activatingKey = null
+            }
         }
     }
 
@@ -339,6 +357,10 @@ fun ExtensionsScreen(
                         Text("SHA-256: ${record.sha256}", style = MaterialTheme.typography.bodySmall)
                         Text("File: ${record.filePath}", style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val key = pluginKey(record.repositoryUrl, PluginListEntry(name = record.name, internalName = record.internalName, url = record.sourceUrl))
+                            Button(onClick = { activateDownload(record) }, enabled = activatingKey != key) {
+                                Text(if (activatingKey == key) "Activating..." else "Activate")
+                            }
                             OutlinedButton(onClick = { removeDownload(record) }) { Text("Remove") }
                         }
                     }

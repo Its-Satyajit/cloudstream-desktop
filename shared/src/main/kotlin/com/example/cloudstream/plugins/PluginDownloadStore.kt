@@ -1,8 +1,9 @@
 package com.example.cloudstream.plugins
 
+import com.example.cloudstream.storage.VersionedJson
 import com.example.cloudstream.watchhistory.WatchHistoryStorage
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 @Serializable
@@ -33,10 +34,30 @@ class PluginDownloadStore(
         encodeDefaults = true
     }
 ) {
+    private var writeEnabled: Boolean = true
+
     fun list(): List<DownloadedPlugin> {
         val raw = storage.read() ?: return emptyList()
-        return runCatching { json.decodeFromString<List<DownloadedPlugin>>(raw) }.getOrElse { emptyList() }
-            .sortedByDescending { it.downloadedAt }
+        val unwrapped = VersionedJson.unwrapOrInvalid(raw)
+        val dataText = when (unwrapped) {
+            is VersionedJson.UnwrapResult.Invalid -> {
+                writeEnabled = false
+                return emptyList() // fail closed: preserve original file
+            }
+            is VersionedJson.UnwrapResult.Legacy -> {
+                if (!storage.backupLegacyIfNeeded(raw)) { writeEnabled = false; return emptyList() }
+                val parsed = runCatching { json.decodeFromString<List<DownloadedPlugin>>(unwrapped.data.toString()) }.getOrElse {
+                    writeEnabled = false; return emptyList()
+                }
+                persist(parsed.sortedByDescending { it.downloadedAt })
+                return parsed.sortedByDescending { it.downloadedAt }
+            }
+            is VersionedJson.UnwrapResult.Versioned -> unwrapped.data.toString()
+        }
+        return runCatching { json.decodeFromString<List<DownloadedPlugin>>(dataText) }.getOrElse {
+            writeEnabled = false
+            emptyList()
+        }.sortedByDescending { it.downloadedAt }
     }
 
     fun upsert(entry: DownloadedPlugin): List<DownloadedPlugin> {
@@ -60,6 +81,8 @@ class PluginDownloadStore(
     }
 
     private fun persist(items: List<DownloadedPlugin>) {
-        storage.write(json.encodeToString(items))
+        if (!writeEnabled) return
+        val payload = json.encodeToJsonElement(ListSerializer(DownloadedPlugin.serializer()), items)
+        storage.write(VersionedJson.wrap(payload))
     }
 }

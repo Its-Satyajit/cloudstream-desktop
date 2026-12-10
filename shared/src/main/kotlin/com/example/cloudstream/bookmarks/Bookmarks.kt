@@ -5,7 +5,6 @@ import com.example.cloudstream.watchhistory.WatchHistoryStorage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Serializable
@@ -62,23 +61,26 @@ class InMemoryBookmarkRepository : BookmarkRepository {
  */
 class PersistedBookmarkRepository(
     private val storage: WatchHistoryStorage,
-    private val json: Json = Json { ignoreUnknownKeys = true; prettyPrint = false }
+    private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }
 ) : BookmarkRepository {
     private val entries = linkedMapOf<String, BookmarkEntry>()
     private val _bookmarks = MutableStateFlow<List<BookmarkEntry>>(emptyList())
     override val bookmarks: StateFlow<List<BookmarkEntry>> = _bookmarks
+    private var persistEnabled: Boolean = true
 
     init {
         loadFromStorage()
     }
 
     override suspend fun addBookmark(entry: BookmarkEntry) {
+        if (!persistEnabled) return
         entries[entry.id] = entry
         persist()
         publish()
     }
 
     override suspend fun removeBookmark(id: String) {
+        if (!persistEnabled) return
         entries.remove(id)
         persist()
         publish()
@@ -89,6 +91,7 @@ class PersistedBookmarkRepository(
     override suspend fun getAll(): List<BookmarkEntry> = _bookmarks.value
 
     override suspend fun clear() {
+        if (!persistEnabled) return
         entries.clear()
         persist()
         publish()
@@ -96,7 +99,30 @@ class PersistedBookmarkRepository(
 
     private fun loadFromStorage() {
         val raw = storage.read() ?: return
-        val loaded = runCatching { json.decodeFromString<List<BookmarkEntry>>(raw) }.getOrElse { return }
+        val unwrapped = com.example.cloudstream.storage.VersionedJson.unwrapOrInvalid(raw)
+        val dataText = when (unwrapped) {
+            is com.example.cloudstream.storage.VersionedJson.UnwrapResult.Invalid -> {
+                persistEnabled = false
+                return // fail closed: preserve original file
+            }
+            is com.example.cloudstream.storage.VersionedJson.UnwrapResult.Legacy -> {
+                // Recoverable copy first: the original file is only rewritten after it is saved aside.
+                if (!storage.backupLegacyIfNeeded(raw)) { persistEnabled = false; return }
+                val parsed = runCatching { json.decodeFromString<List<BookmarkEntry>>(unwrapped.data.toString()) }.getOrElse {
+                    persistEnabled = false; return
+                }
+                entries.clear()
+                parsed.forEach { entries[it.id] = it }
+                publish()
+                persist() // migrate idempotently
+                return
+            }
+            is com.example.cloudstream.storage.VersionedJson.UnwrapResult.Versioned -> unwrapped.data.toString()
+        }
+        val loaded = runCatching { json.decodeFromString<List<BookmarkEntry>>(dataText) }.getOrElse {
+            persistEnabled = false
+            return
+        }
         entries.clear()
         loaded.forEach { entries[it.id] = it }
         publish()
@@ -107,6 +133,11 @@ class PersistedBookmarkRepository(
     }
 
     private fun persist() {
-        storage.write(json.encodeToString(entries.values.toList()))
+        if (!persistEnabled) return
+        val payload = json.encodeToJsonElement(
+            kotlinx.serialization.builtins.ListSerializer(BookmarkEntry.serializer()),
+            entries.values.toList()
+        )
+        storage.write(com.example.cloudstream.storage.VersionedJson.wrap(payload))
     }
 }

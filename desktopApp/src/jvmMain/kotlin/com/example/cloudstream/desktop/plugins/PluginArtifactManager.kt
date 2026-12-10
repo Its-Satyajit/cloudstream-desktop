@@ -6,6 +6,7 @@ import com.example.cloudstream.plugins.PluginListEntry
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
+import java.net.URLConnection
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -29,18 +30,22 @@ class PluginArtifactManager(
         val tmp = File(downloadsDir, "$safeName.tmp")
         if (tmp.exists()) tmp.delete()
 
-        val conn = (URI(entry.url).toURL().openConnection() as HttpURLConnection).apply {
+        val conn = URI(entry.url).toURL().openConnection().apply {
             connectTimeout = 15000
             readTimeout = 30000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "CloudStream-Desktop/1.0")
+            if (this is HttpURLConnection) {
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "CloudStream-Desktop/1.0")
+            }
         }
         try {
-            val code = conn.responseCode
-            if (code !in 200..299) error("Download failed: HTTP $code")
+            if (conn is HttpURLConnection) {
+                val code = conn.responseCode
+                if (code !in 200..299) error("Download failed: HTTP $code")
+            }
             conn.inputStream.use { input -> tmp.outputStream().use { out -> input.copyTo(out) } }
         } finally {
-            conn.disconnect()
+            if (conn is HttpURLConnection) conn.disconnect()
         }
 
         val size = tmp.length()
