@@ -75,7 +75,11 @@ fun MainScreen(
             Column(modifier = Modifier.fillMaxSize()) {
                 when (section) {
                     DesktopSection.HOME -> HomeScreen(provider = provider, playbackLauncher = playbackLauncher, bookmarks = bookmarks, settings = settings, watchHistory = repository)
-                    DesktopSection.CONTINUE_WATCHING -> ContinueWatchingScreen(repository = repository)
+                    DesktopSection.CONTINUE_WATCHING -> ContinueWatchingScreen(
+                        repository = repository,
+                        provider = provider,
+                        playbackLauncher = playbackLauncher
+                    )
                     DesktopSection.BOOKMARKS -> BookmarksScreen(repository = bookmarks)
                     DesktopSection.EXTENSIONS -> ExtensionsScreen(onActivateDownloaded = onActivateDownloaded)
                     DesktopSection.LOGS -> LogsScreen(logStore = logStore)

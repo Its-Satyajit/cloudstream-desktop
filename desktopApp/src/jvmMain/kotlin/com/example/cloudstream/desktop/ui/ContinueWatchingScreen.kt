@@ -38,20 +38,63 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.cloudstream.content.ContentProvider
+import com.example.cloudstream.content.MediaDetail
+import com.example.cloudstream.content.StreamSource
+import com.example.cloudstream.desktop.playback.PlaybackLaunchRequest
+import com.example.cloudstream.desktop.playback.PlaybackLauncher
 import com.example.cloudstream.watchhistory.InMemoryWatchHistoryRepository
 import com.example.cloudstream.watchhistory.ResumeWatchingResult
 import com.example.cloudstream.watchhistory.WatchHistoryRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContinueWatchingScreen(
-    repository: WatchHistoryRepository = InMemoryWatchHistoryRepository()
+    repository: WatchHistoryRepository = InMemoryWatchHistoryRepository(),
+    provider: ContentProvider,
+    playbackLauncher: PlaybackLauncher
 ) {
     val viewModel = remember(repository) { WatchHistoryViewModel(repository) }
     val state by viewModel.state.collectAsState()
 
+    // Coroutine scope for resume operations
+    val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+
     LaunchedEffect(Unit) {
         viewModel.loadContinueWatching()
+    }
+
+    fun onResumeClick(item: ResumeWatchingResult) {
+        scope.launch {
+            // Load media detail to get stream sources
+            val detail = provider.load(com.example.cloudstream.content.SearchResult(
+                id = item.id,
+                name = item.title,
+                url = item.id, // Use ID as URL for loading
+                apiName = "",
+                posterUrl = item.thumbnailUrl,
+                type = com.example.cloudstream.content.ContentType.OTHER
+            ))
+            
+            // Load links to get stream sources
+            val sources = provider.loadLinks(detail.episodes.firstOrNull()?.data ?: detail.id)
+            val source = sources.firstOrNull() ?: return@launch
+            
+            // Get resume position from watch history
+            val sessionManager = playbackLauncher as? com.example.cloudstream.desktop.playback.session.MpvSessionManager
+            val resumePos = sessionManager?.getResumePosition(item.id) ?: 0L
+            
+            // Launch playback with resume position
+            playbackLauncher.launch(PlaybackLaunchRequest(
+                title = item.title,
+                source = source,
+                resumePositionMs = resumePos
+            ))
+        }
     }
 
     Scaffold(
@@ -103,6 +146,7 @@ fun ContinueWatchingScreen(
                 ContinueWatchingList(
                     items = state.items,
                     onDelete = { itemId -> viewModel.deleteItem(itemId) },
+                    onResume = ::onResumeClick,
                     modifier = Modifier.padding(paddingValues)
                 )
             }
@@ -114,6 +158,7 @@ fun ContinueWatchingScreen(
 private fun ContinueWatchingList(
     items: List<ResumeWatchingResult>,
     onDelete: (String) -> Unit,
+    onResume: ((ResumeWatchingResult) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -123,7 +168,7 @@ private fun ContinueWatchingList(
         items(items, key = { it.id }) { item ->
             ContinueWatchingItem(
                 item = item,
-                onClick = { /* TODO: Navigate to media */ },
+                onClick = { onResume?.invoke(item) },
                 onMore = { onDelete(item.id) }
             )
         }

@@ -89,7 +89,7 @@ class MpvSession(
         _status.value = SessionStatus.CONNECTED
 
         // Observe properties
-        val observeCommands = listOf(
+        val observeCommands: List<List<Any>> = listOf(
             listOf("observe_property", 1, "time-pos"),
             listOf("observe_property", 2, "pause"),
             listOf("observe_property", 3, "eof-reason"),

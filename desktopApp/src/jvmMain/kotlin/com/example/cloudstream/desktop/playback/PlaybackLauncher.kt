@@ -7,7 +7,8 @@ import com.example.cloudstream.platform.playback.PlaybackBackend
 
 data class PlaybackLaunchRequest(
     val title: String,
-    val source: StreamSource
+    val source: StreamSource,
+    val resumePositionMs: Long = 0L
 )
 
 data class PlaybackLaunchResult(

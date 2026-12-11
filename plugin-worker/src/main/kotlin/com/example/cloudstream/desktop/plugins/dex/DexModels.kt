@@ -1,14 +1,19 @@
 package com.example.cloudstream.desktop.plugins.dex
 
+import kotlinx.serialization.Contextual
+import kotlinx.serialization.Serializable
 import java.io.File
 
+@Serializable
 enum class DexPreflightStatus { ACCEPTED, REJECTED }
 
+@Serializable
 data class DexPreflightReason(val code: String, val message: String)
 
+@Serializable
 data class DexPreflightReport(
     val status: DexPreflightStatus,
-    val source: File,
+    @Contextual val source: File,
     val manifestName: String? = null,
     val pluginClassName: String? = null,
     val requiresResources: Boolean? = null,
@@ -23,9 +28,10 @@ data class DexPreflightReport(
     val accepted: Boolean get() = status == DexPreflightStatus.ACCEPTED
 }
 
+@Serializable
 data class DexConversionRequest(
-    val sourceCs3: File,
-    val outputJar: File,
+    @Contextual val sourceCs3: File,
+    @Contextual val outputJar: File,
     val converterCommand: List<String>,
     val converterId: String = "dex2jvm",
     val converterVersion: String = "unknown",
@@ -33,9 +39,10 @@ data class DexConversionRequest(
     val maxOutputBytes: Long = 50L * 1024L * 1024L,
 )
 
+@Serializable
 data class DexConversionResult(
-    val sourceCs3: File,
-    val outputJar: File,
+    @Contextual val sourceCs3: File,
+    @Contextual val outputJar: File,
     val converterId: String,
     val converterVersion: String,
     val sourceSha256: String,
@@ -48,6 +55,7 @@ data class DexConversionResult(
 
 class DexConversionException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
+@Serializable
 data class DexCacheEntry(
     val sourceSha256: String,
     val converterId: String,

@@ -1,0 +1,39 @@
+-- S5e: SQLite results DB for historical compatibility queries.
+-- Normalized columns exist for querying; `fixtureJson` is the authoritative,
+-- redacted evidence record (round-trips through CompatibilityFixtureLoader).
+-- Table is named "run" because one row is one recorded test run, append-only.
+
+CREATE TABLE compatibilityRun (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    providerId TEXT NOT NULL,
+    providerName TEXT NOT NULL,
+    providerVersion TEXT,
+    testedAt TEXT NOT NULL,
+    overall TEXT NOT NULL,
+    reproduced INTEGER NOT NULL,
+    fixtureJson TEXT NOT NULL
+);
+
+CREATE INDEX compatibilityRunProviderId ON compatibilityRun(providerId);
+CREATE INDEX compatibilityRunOverall ON compatibilityRun(overall);
+
+insertRun {
+INSERT INTO compatibilityRun(providerId, providerName, providerVersion, testedAt, overall, reproduced, fixtureJson)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+}
+
+-- Latest recorded run per provider (append-only table: MAX(id) is the newest record,
+-- immune to clock skew in testedAt).
+latestRunPerProvider {
+SELECT * FROM compatibilityRun
+WHERE id IN (SELECT MAX(id) FROM compatibilityRun GROUP BY providerId)
+ORDER BY providerName;
+}
+
+runsForProvider {
+SELECT * FROM compatibilityRun WHERE providerId = ? ORDER BY id DESC;
+}
+
+countByOverall {
+SELECT overall AS overallState, COUNT(*) AS resultCount FROM compatibilityRun GROUP BY overallState ORDER BY overallState;
+}

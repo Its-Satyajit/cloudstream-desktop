@@ -39,6 +39,12 @@ tasks.withType<Test> {
     useJUnitPlatform()
 }
 
+// PluginLifecycleIntegrationTest consumes the real archiveorg-provider jar as its fixture;
+// build it first so the test is reproducible without a pre-run of the whole build.
+tasks.named<Test>("test") {
+    dependsOn(":plugins:archiveorg-provider:jar")
+}
+
 application {
     mainClass.set("com.example.cloudstream.MainKt")
 }

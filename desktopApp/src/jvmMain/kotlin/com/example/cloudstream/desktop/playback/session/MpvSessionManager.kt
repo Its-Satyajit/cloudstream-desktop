@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -95,6 +96,14 @@ class MpvSessionManager(
 
         session.start()
 
+        // Seek to resume position if provided
+        if (request.resumePositionMs > 0) {
+            scope.launch {
+                delay(500) // Wait for playback to start
+                session.seek(request.resumePositionMs)
+            }
+        }
+
         val backend = MediaPlayerFactory.selectBackend(request.source.url)
 
         return PlaybackLaunchResult(
@@ -170,16 +179,20 @@ class MpvSessionManager(
      * Returns 0 for live streams, completed media, or very short watches.
      */
     suspend fun getResumePosition(url: String): Long {
-        // This would typically query the watch history repository
-        // For now, return 0 as the session handles its own resume logic
-        return 0L
+        val position = watchHistoryRepository.getLastWatched(url)
+        return position?.let { pos ->
+            if (pos.duration <= 0) 0L else pos.position // 0 for live/unknown duration
+        } ?: 0L
     }
 
     /**
      * Check if media is completed (90% watched).
      */
     suspend fun isCompleted(url: String): Boolean {
-        return false
+        val position = watchHistoryRepository.getLastWatched(url)
+        return position?.let { pos ->
+            pos.duration > 0 && pos.progress >= 90
+        } ?: false
     }
 
     private fun createSocketPath(): String? {

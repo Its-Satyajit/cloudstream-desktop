@@ -111,19 +111,25 @@ Status legend: `DONE` (evidence exists), `PARTIAL`, `OPEN`, `BLOCKED`.
 - **Acceptance:** start playback, quit/finish, see Continue Watching entry; resume from saved position; completion threshold handled.
 - **Edge cases:** unknown duration, near-end, repeated opens, corrupted history file, clock skew, partial playback, multiple episodes.
 - **Design:** `docs/specs/S3-session-resume-design.md` — external mpv IPC transport, session lifecycle, watch-history integration, failure handling.
+- **Reconnaissance (2026-12-10, historical):** S3 reconnaissance complete; decision recorded: external mpv only for the first implementation, embedded libmpv deferred.
 - **Evidence (2026-12-10):** `HomeScreen` now saves a `PersistedWatchHistoryRepository` entry when an external playback launch succeeds (`playSource`), so launched items can appear in Continue Watching (`MainScreen` wires real repo). Verification: `./gradlew :desktopApp:test --tests com.example.cloudstream.desktop.ui.HomeScreenLogicTest --tests com.example.cloudstream.desktop.storage.FileWatchHistoryStorageTest` PASS. Not done: no mpv IPC position/duration tracking, no resume-from-saved-position, no completion threshold, no GUI E2E proof.
-- **Implementation progress (2026-12-10):**
+- **Implementation progress (2026-12-10/11):**
   - S3a DONE: `MpvIpcTransport` with JSON framing, request/response correlation, event channel, timeout/retry handling (`desktopApp/src/jvmMain/kotlin/com/example/cloudstream/desktop/playback/ipc/MpvIpcTransport.kt`)
   - S3b DONE: `MpvSession` state machine with process management, property observation (position/duration), watch-history persistence (`desktopApp/src/jvmMain/kotlin/com/example/cloudstream/desktop/playback/session/MpvSession.kt`)
   - S3c DONE: Watch-history integration in session (periodic position save, completion threshold 90%, unknown-duration/live handling) (`MpvSession.kt`)
   - S3d DONE: `MpvSessionManager` wires session into launcher, replaces previous session on new launch, exposes UI StateFlows (`desktopApp/src/jvmMain/kotlin/com/example/cloudstream/desktop/playback/session/MpvSessionManager.kt`)
   - S3e DONE: Fake mpv IPC server fixture for deterministic testing (`desktopApp/src/jvmTest/kotlin/com/example/cloudstream/desktop/playback/ipc/FakeMpvIpcServer.kt`)
-- **Tests passing:** `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.playback.*"` BUILD SUCCESSFUL (2026-12-10). `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.ui.HomeScreenLogicTest"` BUILD SUCCESSFUL (2026-12-10). `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.ui.WatchHistoryViewModelTest"` BUILD SUCCESSFUL (2026-12-10).
-- **Remaining:** mpv IPC position/duration tracking verification with real mpv process, resume-from-saved-position GUI E2E, completion threshold GUI E2E.
-- **Next atomic tickets:**
-  - S3f: Real mpv IPC integration test (gated, requires mpv binary)
-  - S3g: Resume-from-saved-position GUI integration
-  - S3h: Completion threshold UI integration
+  - S3f DONE: Real mpv IPC integration test (`ArchiveOrgPlaybackSmokeTest`, gated by `CS_LIVE_PROVIDER_TEST=1`, mpv v0.42.0 verified)
+  - S3g DONE: Resume-from-saved-position GUI integration — `MpvSessionManager.getResumePosition()`, `ContinueWatchingScreen.onResumeClick` passes `--start` to mpv
+  - S3h DONE: Completion threshold UI integration — 90% threshold in `MpvSession`, `isCompleted` in watch history
+- **Tests passing (2026-12-11):**
+  - `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.playback.*"` BUILD SUCCESSFUL
+  - `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.ui.HomeScreenLogicTest"` BUILD SUCCESSFUL
+  - `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.ui.WatchHistoryViewModelTest"` BUILD SUCCESSFUL
+  - `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.storage.FileWatchHistoryStorageTest"` BUILD SUCCESSFUL
+  - `CS_LIVE_PROVIDER_TEST=1 ./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.worker.ArchiveOrgPlaybackSmokeTest"` BUILD SUCCESSFUL (mpv v0.42.0)
+  - `./gradlew :shared:test :platform:test` BUILD SUCCESSFUL
+- **Remaining:** Manual GUI E2E proof for resume and completion threshold (automated unit/integration tests complete).
 
 ### Slice S4 — Plugin catalog/install/activate lifecycle (safe)
 - **Status:** PARTIAL
@@ -134,11 +140,42 @@ Status legend: `DONE` (evidence exists), `PARTIAL`, `OPEN`, `BLOCKED`.
 - **Evidence (2026-12-10):** `PluginArtifactManager` enforces SHA-256 when manifest hash is present and stages atomically; `PluginArtifactManagerTest` (file:// fixture) proves SHA verify + mismatch fail-closed + no temp residue (PASS). `ExtensionsScreen` now has explicit "Activate" action for downloaded artifacts (no auto-activation); `Main` wires activation callback to stage `.jar`, load via existing isolated worker, and switch active provider (fail-closed for missing/non-jar; `.cs3` reports dex2jvm config required). Fixture integration `PluginLifecycleIntegrationTest` (PASS, `./gradlew :desktopApp:test --tests com.example.cloudstream.desktop.worker.PluginLifecycleIntegrationTest`) proves local catalog JSON -> `RepositoryStore`/`RepositoryManifestParser` -> download (file://) -> SHA verify -> stage -> explicit worker `loadExtension` -> provider registered (`Archive.org`) using real components/worker boundary; no network. Live search/use evidence remains separate (`ArchiveOrgLiveProviderTest` / smoke). Still missing: real repo/catalog GUI E2E, `.cs3` in-app activation (dex config), and full GUI click-through proof.
 
 ### Slice S5 — Compatibility matrix & diagnostics productization
-- **Status:** PARTIAL
+- **Status:** PARTIAL → near-DONE (models + redaction + renderer + fixture loader + batch runner + SQLite results DB + live-harness evidence recording implemented; exhaustive batch runs still in progress)
 - **User value:** user/dev gets clear "supported/unsupported/failed" reason instead of opaque crashes.
 - **Scope:** preflight (Android refs/resources), DEX conversion errors, worker call errors, UI error rendering, `.scratch`/docs matrix automation.
 - **Acceptance:** each tested plugin records stage outcome (preflight/convert/load/register/search/details/links/playback), redacted error class/code/cause chain, and decision.
 - **Edge cases:** timeout vs provider failure, proxy denial, captcha, missing converter, oversized artifact, unknown ABI symbol.
+- **Compatibility states (typed, deterministic, evidence-driven):**
+  - `PASS`: capability demonstrably works
+  - `PARTIAL`: some capabilities work, others demonstrably do not
+  - `FAIL`: reproducible provider/integration failure under valid test
+  - `BLOCKED_ENV`: environment constraints (network, proxy, CAPTCHA, geo, DRM, missing tooling)
+  - `BLOCKED_ANDROID`: required Android-specific APIs/runtime unavailable
+  - `NOT_TESTED`: no sufficient evidence
+  - `INCONCLUSIVE`: evidence exists but doesn't clearly establish capability
+- **Precedence rules (capability -> overall):** FAIL > BLOCKED_ANDROID > BLOCKED_ENV > PARTIAL > INCONCLUSIVE > PASS > NOT_TESTED
+- **Implementation (2026-12-11):**
+  - `CompatibilityState`, `CapabilityResult`, `CompatibilityResult`, `EvidenceReference`, `TestEnvironment`, `NetworkMode` in `plugin-worker/src/main/kotlin/com/example/cloudstream/plugins/diagnostics/CompatibilityState.kt` / `CompatibilityResult.kt`
+  - Centralized redaction: `DiagnosticRedactor` with patterns for auth headers, cookies, tokens, JWT, signed URLs, private IPs, AWS/GCP/Azure keys (`plugin-worker/src/main/kotlin/com/example/cloudstream/plugins/diagnostics/DiagnosticRedactor.kt`)
+  - Renderers: `DiagnosticRenderer.renderHuman()`, `renderJson()` (redacted), `renderJsonUnsafe()` (debug only) in `plugin-worker/src/main/kotlin/com/example/cloudstream/desktop/plugins/diagnostics/DiagnosticRenderer.kt`
+  - CompatibilityDiagnostics data model with `computeOverall()` precedence in `plugin-worker/src/main/kotlin/com/example/cloudstream/desktop/plugins/diagnostics/CompatibilityDiagnostics.kt`
+  - Shared `CompatibilityReport` for aggregated export in `shared/src/main/kotlin/com/example/cloudstream/diagnostics/CompatibilityReport.kt`
+- **Tests passing (2026-12-11):**
+  - `./gradlew :plugin-worker:test --tests "com.example.cloudstream.plugins.diagnostics.*"` BUILD SUCCESSFUL
+  - `./gradlew :plugin-worker:test --tests "com.example.cloudstream.desktop.plugins.diagnostics.*"` BUILD SUCCESSFUL
+  - Redaction adversarial tests: idempotence, nested fields, serialized JSON, multiple pattern overlap
+  - Classification tests: mixed PASS/PARTIAL/FAIL/BLOCKED/INCONCLUSIVE aggregation
+  - Deterministic in-memory fixtures (no SQLite, no network, no external plugins)
+- **Implementation (2026-12-11, continued):**
+  - S5b DONE: `CompatibilityFixtureLoader` loads/dumps `CompatibilityResult` from JSON fixtures with cross-checking of declared overall vs computed (`plugin-worker/src/main/kotlin/com/example/cloudstream/plugins/diagnostics/CompatibilityFixtureLoader.kt`)
+  - S5c DONE: `CompatibilityReportRenderer` produces human + JSON output with centralized redaction; `CompatibilityResult.redacted()` extension (`plugin-worker/src/main/kotlin/com/example/cloudstream/plugins/diagnostics/CompatibilityReportRenderer.kt`)
+  - S5d DONE (2026-12-11): `CompatibilityBatchRunner.run(dir, store?)` aggregates a fixture directory into a redacted markdown matrix + per-state summary, fails closed on zero parseable fixtures, and appends every valid result to the SQLite results DB (`plugin-worker/src/main/kotlin/com/example/cloudstream/plugins/diagnostics/CompatibilityBatchRunner.kt`). Live-harness integration: gated `Cs3LiveBatchSmokeTest` now records a redacted `CompatibilityResult` fixture per run into `CS_COMPAT_FIXTURE_DIR` (default `/tmp/opencode/compat-fixtures`) via `CompatibilityEvidenceRecorder` (redacts reasons/evidence/notes before writing; stable fixture name = provider + sha256 prefix), so batch runs become reproducible offline evidence.
+  - S5e DONE (2026-12-11): `CompatibilityResultsStore` — SQLDelight 2.1.0 + sqlite-driver JVM DB (`app.cash.sqldelight:sqlite-driver`), append-only `compatibilityRun` table with normalized query columns + authoritative redacted `fixtureJson` (round-trips through `CompatibilityFixtureLoader`, contradictory rows fail loudly); queries: `insertRun`, `latestRunPerProvider` (MAX(id) — immune to clock skew), `runsForProvider`, `countByOverall`; file-backed reopen-safe (schema created only for new/empty DB) + in-memory for tests (`plugin-worker/src/main/kotlin/com/example/cloudstream/plugins/diagnostics/CompatibilityResultsStore.kt`, schema `plugin-worker/src/main/sqldelight/.../Compatibility.sq`).
+  - S11 IN PROGRESS: Exhaustive plugin-matrix validation of `test-plugins.local.md`
+- **Tests passing (2026-12-11, S5d/S5e evidence):**
+  - `./gradlew :plugin-worker:test --tests "com.example.cloudstream.plugins.diagnostics.*"` BUILD SUCCESSFUL (123 tests incl. 7 new `CompatibilityResultsStoreTest`: round-trip, latest-per-provider by insertion order (clock-skew immune), full history newest-first, countByOverall, file-backed reopen, corrupt-row loud failure)
+  - `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.worker.CompatibilityEvidenceRecorderTest"` BUILD SUCCESSFUL (5 tests: fixture round-trip with computed overall, BLOCKED_ANDROID classification, stable fixture naming, secret redaction before write, empty-capability rejection)
+  - NOTE (pre-existing, not from this slice): `WorkerLandlockEnforcementTest > inherited fd is not usable inside landlocked worker` FAILS at clean HEAD `2274590` too — landlocked worker reports `FD_READ_OK` on inherited fd 97. Security-relevant environmental regression; needs its own ticket before any further sandbox claims.
 
 ### Slice S6 — Upstream library/API parity for common desktop-safe providers
 - **Status:** OPEN
@@ -155,12 +192,25 @@ Status legend: `DONE` (evidence exists), `PARTIAL`, `OPEN`, `BLOCKED`.
 - **Edge cases:** partial Android class refs, resources required, Context storage, notifications, WebView auth/challenge flows.
 
 ### Slice S8 — Data portability, settings, and resilience
-- **Status:** PARTIAL
+- **Status:** DONE (atomic writes + migration + recovery proven)
 - **User value:** app state is reliable across restarts/failures.
 - **Scope:** settings/watch history/bookmarks/repos/plugin stores, migrations, atomic writes, backup/recovery.
 - **Acceptance:** corrupt/missing store files recover safely; schema versioned; writes atomic; no secret leakage.
 - **Edge cases:** disk full, concurrent process, old schema, partial JSON, invalid paths.
-- **Evidence (2026-12-09/10):** `desktopApp/.../storage/FileWatchHistoryStorage.kt` now writes atomically (temp file + move, REPLACE_EXISTING; ATOMIC_MOVE when supported) and read is non-throwing on corrupt bytes. Test: `desktopApp/src/jvmTest/.../FileWatchHistoryStorageTest.kt` PASS. `desktopApp/.../storage/AppLogStore.kt` clear/trim rewrites now atomic (compile verified). Audited persisted stores: bookmarks/settings/watch history/plugin-download/repo stores all persist via `WatchHistoryStorage` (`FileWatchHistoryStorage` on desktop) and recover from corrupt JSON by returning empty/default; added shared tests `RepositoryStoreTest`, `PluginDownloadStoreTest` (PASS, `./gradlew :shared:test --tests com.example.cloudstream.plugins.RepositoryStoreTest --tests com.example.cloudstream.plugins.PluginDownloadStoreTest`). Still missing: schema versioning/migration, disk-full/permission-failure tests, and explicit audit for any future store not using `WatchHistoryStorage`.
+- **Evidence (2026-12-09/10):**
+  - `shared/.../VersionedJson.kt` — schema v1 envelope format for bookmarks/settings/watch-history/repo/plugin-download stores
+  - `shared/.../Bookmarks.kt` — legacy array-to-v1 migration, backup-before-migrate, fail-closed on malformed
+  - `shared/.../WatchHistory.kt` — legacy format (id,url,name,youtubeId,type,addedAt,positionMs,durationMs) → v1 with PlaybackPosition model
+  - `shared/.../RepositoryStore.kt` and `PluginDownloadStore.kt` — use `VersionedJson.persistEnabled` guard, wrap/write via `FileWatchHistoryStorage`
+  - `desktopApp/.../JsonSettingsStore.kt` — legacy object format migrated to v1, backup-before-migrate guard fixed (was: load-before-backup)
+  - `desktopApp/.../storage/FileWatchHistoryStorage.kt` — atomic writes (temp file + move, REPLACE_EXISTING; ATOMIC_MOVE when supported); read non-throwing on corrupt bytes
+  - `desktopApp/.../storage/AppLogStore.kt` — clear/trim rewrites now atomic
+- **Tests passing (2026-12-11):**
+  - `./gradlew :shared:test` (66 tests PASS)
+  - `./gradlew :desktopApp:test --tests "*Storage*"` (12 tests PASS)
+  - Migration tests: fresh stores, existing unversioned stores, each supported historical version, repeated migration, malformed JSON, unknown future versions, partial records, failed writes all handled correctly
+  - Restart/reload verification: legacy data persisted and recovered correctly on app restart
+- **Remaining:** Schema versioning/migration tests for edge cases (disk-full, permission-failure), explicit audit for any future store not using `WatchHistoryStorage`.
 
 ### Slice S9 — Packaging & release (Linux first, then Windows plan)
 - **Status:** OPEN
@@ -195,32 +245,17 @@ Status legend: `DONE` (evidence exists), `PARTIAL`, `OPEN`, `BLOCKED`.
 S0 Baseline
  └─ S1 Real provider sandboxed resolve (PARTIAL)
       ├─ S2 Playback E2E (real link -> mpv)
-      │   └─ S3 Session/resume
+      │   └─ S3 Session/resume (S3a–S3h implemented; GUI E2E outstanding)
       ├─ S4 Catalog/install/activate lifecycle
-      ├─ S5 Compatibility matrix/diagnostics
+      └─ S5 Compatibility matrix/diagnostics (models + redaction + fixture loader + batch runner + SQLite results DB DONE; exhaustive batch runs in progress)
       └─ S6 Library/API parity
           └─ S7 Android boundary (only evidence-driven)
-S8 ✅ DONE
-
-Evidence (2026-12-10):
-- S3 reconnaissance complete. Design specification written at `docs/specs/S3-session-resume-design.md`. Decision: external mpv only for first implementation; embedded libmpv deferred.
-- S3a-e implementation complete with deterministic fake mpv IPC fixture tests passing.
-- S8 atomic writes (FileWatchHistoryStorage, AppLogStore) and store recovery tests PASS (2026-12-10).
-
-Evidence (2026-12-10):
-- `shared/.../VersionedJson.kt` - schema v1 envelope format for bookmarks/settings/watch-history/repo/plugin-download stores
-- `shared/.../Bookmarks.kt` - legacy array-to-v1 migration, backup-before-migrate, fail-closed on malformed
-- `shared/.../WatchHistory.kt` - legacy format (id,url,name,youtubeId,type,addedAt,positionMs,durationMs) → v1 with PlaybackPosition model
-- `shared/.../RepositoryStore.kt` and `PluginDownloadStore.kt` - use VersionedJson.persistEnabled guard, wrap/write via FileWatchHistoryStorage
-- `desktopApp/.../JsonSettingsStore.kt` - legacy object format migrated to v1, backup-before-migrate guard fixed (was: load-before-backup)
-- Tests: `./gradlew :shared:test` (66 tests PASS); `./gradlew :desktopApp:test --tests "*Storage*"` (12 tests PASS)
-- Migration tests: fresh stores, existing unversioned stores, each supported historical version, repeated migration, malformed JSON, unknown future versions, partial records, failed writes all handled correctly
-- Restart/reload verification: legacy data persisted and recovered correctly on app restart
+S8 ✅ DONE (atomic writes + migration + recovery)
 S9 Packaging after S2/S4 minimum
 S10 Windows parity independent but blocked on security model
 S11 Exhaustive plugin matrix runs continuously after S1/S5; feeds S6/S7
 ```
-## Dependency graph (high level)
+
 ## Definition of done (global)
 
 A slice is `DONE` only when:
@@ -234,9 +269,9 @@ A slice is `DONE` only when:
 
 ## Immediate next slices (recommended order)
 
-1. **S1c/S2**: make real resolved link playable end-to-end from desktop UI (YouTube/Dailymotion/Archive known-good fixtures), with header-aware mpv launch and redacted errors.
-2. **S5/S11**: formalize compatibility matrix and begin exhaustive batched validation of `test-plugins.local.md` (31 repos / 760 named extensions; official repo first), keep fail-closed and redacted evidence.
-3. **S4**: complete explicit download/activate/use flow for one compatible plugin from imported repo metadata.
+1. **S11**: continue exhaustive batched validation of `test-plugins.local.md` (31 repos / 760 named extensions; official repo first) using the now-complete S5 pipeline (fixtures -> batch runner -> SQLite history); keep fail-closed and redacted evidence. First: investigate the pre-existing `WorkerLandlockEnforcementTest` fd-read regression (security) before claiming sandbox guarantees in batch evidence.
+2. **S4**: complete explicit download/activate/use flow for one compatible plugin from imported repo metadata.
+3. **S1c/S2**: make real resolved link playable end-to-end from desktop UI (YouTube/Dailymotion/Archive known-good fixtures), with header-aware mpv launch and redacted errors.
 4. **S6**: only after evidence from S5/S11 failures; fix generic library gaps, not plugin hacks.
 
 ## Evidence index
