@@ -1,6 +1,6 @@
 # Triage: inherited-FD read inside landlocked worker (`FD_READ_OK`)
 
-Status: ready-for-agent (fix landed; one follow-up ticket open — see issues/01)
+Status: resolved (closed as **test defect corrected** — not a Landlock enforcement failure; see issues/01 for the open portability caveat)
 Date: 2026-12-11
 Environment: Linux, kernel `7.3.8-1-cachyos`, bwrap + systemd-run available, JDK 21
 
@@ -65,10 +65,39 @@ unachievable in principle.
 - `WorkerLandlockEnforcementTest` now samples `fd_audit 97:HOST_FD_SECRET` 10× and
   fails only if the secret's **content** is readable; prints `LL_FD_AUDIT` evidence
   lines; keeps a sanity assert that the fd table is actually observed.
-- Verification: `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.worker.WorkerLandlockEnforcementTest"` BUILD SUCCESSFUL (all 9 tests).
+- **Positive control added** (`fd audit detects deliberately leaked host descriptor -
+  positive control`): the same deliberately non-CLOEXEC wrapper fd (bash
+  `exec 97<file` survives exec), launched through plain bwrap *without* the
+  `landlock_exec` helper, MUST be detected (`marker=true`). Observed:
+  `LL_FD_AUDIT_CONTROL FD_AUDIT:exists=true:target=/proc/2/fd/97:marker=true:openfds=84`.
+  This proves the strengthened check is not vacuous — it fires on a real leak.
+  (Note: the control asserts content marker + fd-open, not the host path: inside the
+  sandbox's PID-namespaced procfs `/proc/self` resolves to `/proc/<ns-pid>`.)
+- Verification: `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.worker.WorkerLandlockEnforcementTest"` BUILD SUCCESSFUL (all 10 tests,
+  incl. control).
+
+## Close-out record
+
+- **Original failure:** false positive caused by descriptor-number reuse. The
+  worker JVM legitimately held its own fd at number 97 (observed:
+  `~/.gradle/.../org.xerial/sqlite-jdbc/3.49.1.0/...jar` on the test classpath)
+  during the later probe call; `fd_exists` had already reported `FD:false`.
+- **Root cause:** content-blind probe assumed descriptor 97 still referred to the
+  original host FD; `FD_READ_OK` disclosed nothing about what was actually read.
+- **Corrective action:** content-based FD-isolation assertion (unique secret marker
+  checked in fd content, 10 repeated samples to catch descriptor-number reuse,
+  explicitly non-CLOEXEC wrapper fd) plus a positive control proving the check
+  detects a deliberately allowed-through descriptor.
+- **Verification:** strengthened `WorkerLandlockEnforcementTest` (10 tests, incl.
+  control) and `WorkerFdAuditTest` (real non-CLOEXEC host file/dir/socket fds) pass.
+- **Remaining caveat:** this verifies the tested process-launch path (bash → bwrap →
+  `landlock_exec` → java) and this environment only — not every possible
+  descriptor-inheritance scenario. Multi-kernel reproduction tracked in
+  `issues/01-multi-kernel-repro.md`. Broader sandbox claims remain tied to their own
+  evidence (M3.3g/M3.3k reports), not to this fix.
 
 ## Status of the sandbox claim
 
-Landlock fd-hygiene claim returns to **VERIFIED on this environment** (content-based
-evidence, no weakening of any assertion — the new check is strictly stronger than the
-old one). Multi-kernel reproduction remains open before claiming portability.
+Landlock fd-hygiene claim: **VERIFIED on this environment for the tested launch
+path** (content-based evidence with positive control, no weakening of any assertion —
+the new check is strictly stronger than the old one). Caveat above applies.

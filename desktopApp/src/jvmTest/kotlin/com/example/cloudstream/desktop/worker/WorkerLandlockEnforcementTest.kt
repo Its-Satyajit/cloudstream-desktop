@@ -195,6 +195,58 @@ class WorkerLandlockEnforcementTest {
     }
 
     @Test
+    fun `fd audit detects deliberately leaked host descriptor - positive control`() {
+        // Positive control for the fd-isolation check (must stay alongside it):
+        // same wrapper-injected, deliberately non-CLOEXEC host fd (bash `exec 97<file`
+        // keeps the descriptor across exec), but launched through plain bwrap WITHOUT
+        // the landlock_exec helper — so nothing closes the fd and the secret is
+        // genuinely readable inside the sandbox. The audit MUST detect the marker,
+        // proving the strengthened check is not vacuous: if this test ever fails,
+        // the detection mechanism itself is broken.
+        val hostSecret = temp.resolve("host-fd-secret-control.txt").toFile().apply { writeText("HOST_FD_SECRET") }
+        val wrapper = temp.resolve("fd-wrapper-control.sh").toFile().apply {
+            // bash fd opened this way has no FD_CLOEXEC: it survives exec by design.
+            writeText("#!/usr/bin/env bash\nset -euo pipefail\nexec 97<\"${hostSecret.absolutePath}\"\nexec \"$@\"\n")
+            setExecutable(true)
+        }
+        val baseLauncher = LinuxBubblewrapWorkerLauncher()
+        val cfg = WorkerLaunchConfig(
+            classpath = testClasspath(),
+            programArgs = listOf("--fixture-root=${stagingRoot.canonicalFile.absolutePath}"),
+            handshakeTimeout = Duration.ofSeconds(10),
+            shutdownTimeout = Duration.ofSeconds(3),
+            executionMode = WorkerExecutionMode.LINUX_BUBBLEWRAP_SANDBOXED,
+            sandboxStagingRoot = stagingRoot.canonicalFile,
+            sandboxLauncher = object : WorkerSandboxLauncher {
+                override val mode = WorkerExecutionMode.LINUX_BUBBLEWRAP_SANDBOXED
+                override fun prepare(
+                    javaCommand: String, jvmArgs: List<String>, classpath: List<String>,
+                    mainClass: String, programArgs: List<String>, stagingRoot: File?,
+                    extraBinds: List<Pair<File, Boolean>>, restrictedProxySocket: File?,
+                ): PreparedSandboxCommand {
+                    val real = baseLauncher.prepare(javaCommand, jvmArgs, classpath, mainClass, programArgs, stagingRoot, extraBinds, restrictedProxySocket)
+                    return real.copy(command = listOf(wrapper.absolutePath) + real.command)
+                }
+                override fun cleanup(prepared: PreparedSandboxCommand) = baseLauncher.cleanup(prepared)
+            },
+        )
+        assumeTrue(System.getProperty("os.name").lowercase().contains("linux"), "Linux only")
+        assumeTrue(File("/usr/bin/bwrap").canExecute(), "bwrap not available")
+        val mgr = WorkerProcessManager(cfg)
+        managers += mgr
+        mgr.start()
+        loadProbe(mgr)
+
+        val audit = probe(mgr, "fd_audit", "97:HOST_FD_SECRET")
+        System.err.println("LL_FD_AUDIT_CONTROL $audit")
+        assertTrue(audit.contains("marker=true"), "control must demonstrate the audit detects a real host-fd leak: $audit")
+        assertTrue(audit.contains("exists=true"), "control fd must be open inside the sandbox: $audit")
+        // NOTE: target cannot be asserted to equal the host path — inside the sandbox's
+        // PID-namespaced procfs, /proc/self canonically resolves to /proc/<ns-pid>
+        // (observed: /proc/2/fd/97). The content marker is the discriminating evidence.
+    }
+
+    @Test
     fun `inherited fd is not usable inside landlocked worker`() {
         // Prove an intentionally inherited host-only FD does not survive.
         // Wrapper opens fd 97 on a host file, then execs bwrap chain. landlock_exec closes 3..maxfd before execvp(java).
