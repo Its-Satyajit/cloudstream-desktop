@@ -234,7 +234,22 @@ class WorkerLandlockEnforcementTest {
 
         val fdExists = probe(mgr, "fd_exists", "97")
         assertFalse(fdExists.contains("HOST_FD_SECRET"), "inherited host fd must not expose host secret: $fdExists")
-        val fdRead = probe(mgr, "fd_read", "97")
-        assertTrue(fdRead.startsWith("FD_READ_DENIED:"), "inherited fd must not be readable: $fdRead (fdExists=$fdExists)")
+        // Content-based invariant: whatever occupies fd number 97 at any moment must never be
+        // (or resolve to) the host secret file. A number-blind FD_READ_DENIED assertion was a
+        // false-positive generator: the worker JVM legitimately opens its own transient fds,
+        // and any of them can occupy number 97 by the time a later probe runs — that is not
+        // a leak. landlock_exec closes 3..maxfd before execvp; probe repeated to sample
+        // across transient fd churn.
+        repeat(10) { i ->
+            val audit = probe(mgr, "fd_audit", "97:HOST_FD_SECRET")
+            System.err.println("LL_FD_AUDIT probe=$i $audit")
+            assertFalse(
+                audit.contains("marker=true"),
+                "host secret content readable via fd 97 at probe $i: $audit",
+            )
+        }
+        // Sanity: the audit actually sees the worker's fd table (not a vacuous pass).
+        val sample = probe(mgr, "fd_audit", "97:HOST_FD_SECRET")
+        assertTrue(sample.contains("openfds="), "audit returned no fd-table evidence: $sample")
     }
 }

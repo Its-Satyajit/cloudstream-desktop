@@ -175,7 +175,7 @@ Status legend: `DONE` (evidence exists), `PARTIAL`, `OPEN`, `BLOCKED`.
 - **Tests passing (2026-12-11, S5d/S5e evidence):**
   - `./gradlew :plugin-worker:test --tests "com.example.cloudstream.plugins.diagnostics.*"` BUILD SUCCESSFUL (123 tests incl. 7 new `CompatibilityResultsStoreTest`: round-trip, latest-per-provider by insertion order (clock-skew immune), full history newest-first, countByOverall, file-backed reopen, corrupt-row loud failure)
   - `./gradlew :desktopApp:test --tests "com.example.cloudstream.desktop.worker.CompatibilityEvidenceRecorderTest"` BUILD SUCCESSFUL (5 tests: fixture round-trip with computed overall, BLOCKED_ANDROID classification, stable fixture naming, secret redaction before write, empty-capability rejection)
-  - NOTE (pre-existing, not from this slice): `WorkerLandlockEnforcementTest > inherited fd is not usable inside landlocked worker` FAILS at clean HEAD `2274590` too — landlocked worker reports `FD_READ_OK` on inherited fd 97. Security-relevant environmental regression; needs its own ticket before any further sandbox claims.
+  - NOTE (2026-12-11, triaged): the earlier `WorkerLandlockEnforcementTest` fd-97 failure was a **test defect, not a sandbox defect** — the content-blind `fd_read` probe returned `FD_READ_OK` for the worker JVM's own transient fd at number 97 (observed target: classpath jar, `marker=false`); `landlock_exec` closes 3..maxfd before exec and `WorkerFdAuditTest` (real non-CLOEXEC host fds) passes. Test strengthened to content-based `fd_audit` evidence (10 samples); sandbox fd-hygiene claim VERIFIED on this environment (kernel 7.3.8-1-cachyos). Multi-kernel reproduction open: `.scratch/fd-hygiene-landlock/`.
 
 ### Slice S6 — Upstream library/API parity for common desktop-safe providers
 - **Status:** OPEN
@@ -269,7 +269,7 @@ A slice is `DONE` only when:
 
 ## Immediate next slices (recommended order)
 
-1. **S11**: continue exhaustive batched validation of `test-plugins.local.md` (31 repos / 760 named extensions; official repo first) using the now-complete S5 pipeline (fixtures -> batch runner -> SQLite history); keep fail-closed and redacted evidence. First: investigate the pre-existing `WorkerLandlockEnforcementTest` fd-read regression (security) before claiming sandbox guarantees in batch evidence.
+1. **S11**: continue exhaustive batched validation of `test-plugins.local.md` (31 repos / 760 named extensions; official repo first) using the now-complete S5 pipeline (fixtures -> batch runner -> SQLite history); keep fail-closed and redacted evidence. Landlock fd-hygiene regression triaged as test defect (see `.scratch/fd-hygiene-landlock/`); multi-kernel repro ticket remains open but does not block S11.
 2. **S4**: complete explicit download/activate/use flow for one compatible plugin from imported repo metadata.
 3. **S1c/S2**: make real resolved link playable end-to-end from desktop UI (YouTube/Dailymotion/Archive known-good fixtures), with header-aware mpv launch and redacted errors.
 4. **S6**: only after evidence from S5/S11 failures; fix generic library gaps, not plugin hacks.

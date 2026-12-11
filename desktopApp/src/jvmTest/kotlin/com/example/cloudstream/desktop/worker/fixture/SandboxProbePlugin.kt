@@ -84,6 +84,22 @@ class SandboxProbeProvider : MainAPI() {
                 File("/proc/self/fd/$n").readText()
                 "FD_READ_OK"
             }.getOrElse { "FD_READ_DENIED:${it.javaClass.simpleName}:${it.message}" }
+            "fd_audit" -> runCatching {
+                // Triage evidence for fd-inheritance checks: reports whether fd N is open,
+                // what file it actually refers to, and whether its CONTENT contains a marker
+                // (e.g. the host secret). Number-blind FD_READ_OK alone cannot distinguish a
+                // leaked host fd from a transient JVM-internal fd occupying the same number.
+                val (nStr, marker) = arg.split(":", limit = 2)
+                val n = nStr.toInt()
+                val link = File("/proc/self/fd/$n")
+                val exists = link.exists()
+                val target = runCatching { link.canonicalPath }.getOrNull()
+                val contentHasMarker = if (exists) {
+                    runCatching { link.readText().contains(marker) }.getOrDefault(false)
+                } else false
+                val openFds = File("/proc/self/fd").listFiles()?.size ?: -1
+                "FD_AUDIT:exists=$exists:target=$target:marker=$contentHasMarker:openfds=$openFds"
+            }.getOrElse { "FD_AUDIT_ERR:${it.javaClass.simpleName}:${it.message}" }
             "fd_openat_read" -> runCatching {
                 val (fdStr, child) = arg.split(":", limit = 2)
                 val txt = File("/proc/self/fd/${fdStr.toInt()}/$child").readText()
